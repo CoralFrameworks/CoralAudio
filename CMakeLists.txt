@@ -86,6 +86,7 @@ coralaudio_apply_build_settings()
 # (coral-audio.dll on Windows). A shared CoralAudio links the framework's static dependencies, so
 # they have to be position independent as well; the setting is applied before they are added.
 option(BUILD_SHARED_LIBS "Build the CoralAudio library as a shared library" OFF)
+option(CORALAUDIO_BUILD_AUDIO "Build the CoralAudio graph and audio stream backends" ON)
 if (BUILD_SHARED_LIBS)
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif ()
@@ -117,20 +118,22 @@ if (CORAL_BUILD_TESTS)
 endif ()
 
 if (CORAL_AUDIO_TOP_LEVEL)
-  # Resolve the shared third-party tree. There are three layouts, and the first candidate that has
-  # the wrapper this configure needs wins:
+  # Resolve the shared third-party tree. The first candidate that has the wrapper this configure
+  # needs wins:
   #
-  #   third_party/                      a standalone CoralAudio checkout (libgtest and libz are this
-  #                                     repository's own submodules, which CLion and a fresh clone
-  #                                     see first)
+  #   third_party/                      CoralAudio's own tree
+  #   ../CoralCore/third_party          the sibling foundation checkout (local development)
+  #   ../CoralMedia/third_party         the sibling media checkout (local development)
+  #   external/Coral*/third_party       the copies a bootstrap checkout carries
   #   ../../third_party                 the application tree, two levels above frameworks/CoralAudio
-  #   external/Coral*/third_party       the copies carried by the CoralCore and CoralMedia submodules
   if (NOT DEFINED CORAL_SHARED_THIRD_PARTY_DIR)
     foreach (_coral_third_party_candidate
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../CoralCore/third_party"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../CoralMedia/third_party"
         "${CMAKE_CURRENT_SOURCE_DIR}/external/CoralMedia/third_party"
-        "${CMAKE_CURRENT_SOURCE_DIR}/external/CoralCore/third_party")
+        "${CMAKE_CURRENT_SOURCE_DIR}/external/CoralCore/third_party"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party")
       if (CORAL_BUILD_TESTS)
         set(_coral_third_party_probe "${_coral_third_party_candidate}/libgtest/coral/CMakeLists.txt")
       else ()
@@ -154,11 +157,9 @@ if (CORAL_AUDIO_TOP_LEVEL)
       add_subdirectory("${CORAL_SHARED_THIRD_PARTY_DIR}/libgtest/coral" "${CMAKE_BINARY_DIR}/gtest")
     else ()
       message(WARNING
-          "GoogleTest was not found, so the CoralAudio tests are disabled. Initialize the "
-          "submodule with\n"
-          "  git -c submodule.third_party/libgtest.update=checkout submodule update --init "
-          "third_party/libgtest\n"
-          "pass -DCORAL_SHARED_THIRD_PARTY_DIR=<third_party>, or configure with "
+          "GoogleTest was not found, so the CoralAudio tests are disabled. Put libgtest in "
+          "third_party/, the sibling ../CoralCore or ../CoralMedia tree, pass "
+          "-DCORAL_SHARED_THIRD_PARTY_DIR=<third_party>, or configure with "
           "-DCORAL_BUILD_TESTS=OFF.")
       set(CORAL_AUDIO_BUILD_TESTS OFF)
       set(CORAL_BUILD_TESTS OFF)
@@ -184,24 +185,30 @@ endif ()
 # Dependencies
 # ==================================================================================================
 if (NOT TARGET utils)
-  if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/CoralCore/CMakeLists.txt")
-    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/external/CoralCore" "${CMAKE_BINARY_DIR}/coral-core")
+  if (DEFINED CORAL_CORE_DIR AND EXISTS "${CORAL_CORE_DIR}/CMakeLists.txt")
+    add_subdirectory("${CORAL_CORE_DIR}" "${CMAKE_BINARY_DIR}/coral-core")
   elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../CoralCore/CMakeLists.txt")
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../CoralCore" "${CMAKE_BINARY_DIR}/coral-core")
+  elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/CoralCore/CMakeLists.txt")
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/external/CoralCore" "${CMAKE_BINARY_DIR}/coral-core")
+  else ()
+    message(FATAL_ERROR
+        "CoralAudio needs CoralCore. Run scripts/bootstrap.sh, keep a sibling ../CoralCore "
+        "checkout, or pass -DCORAL_CORE_DIR=<path>.")
   endif ()
 endif ()
 
 if (NOT TARGET codec OR NOT TARGET utils)
   if (DEFINED CORAL_MEDIA_DIR AND EXISTS "${CORAL_MEDIA_DIR}/CMakeLists.txt")
     add_subdirectory("${CORAL_MEDIA_DIR}" "${CMAKE_BINARY_DIR}/coral-media")
-  elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/CoralMedia/CMakeLists.txt")
-    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/external/CoralMedia" "${CMAKE_BINARY_DIR}/coral-media")
   elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../CoralMedia/CMakeLists.txt")
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../CoralMedia" "${CMAKE_BINARY_DIR}/coral-media")
+  elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/external/CoralMedia/CMakeLists.txt")
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/external/CoralMedia" "${CMAKE_BINARY_DIR}/coral-media")
   else ()
     message(FATAL_ERROR
-        "CoralAudio needs CoralMedia. Add it before CoralAudio, pass -DCORAL_MEDIA_DIR=<path>, or "
-        "keep the sibling ../CoralMedia submodule.")
+        "CoralAudio needs CoralMedia. Run scripts/bootstrap.sh, keep a sibling ../CoralMedia "
+        "checkout, or pass -DCORAL_MEDIA_DIR=<path>.")
   endif ()
 endif ()
 
@@ -210,14 +217,66 @@ if (NOT TARGET sonic AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sonic/c
 endif ()
 
 # ==================================================================================================
+# AudioSession
+# ==================================================================================================
+# The session layer is independent of the graph, so the mobile demos can build it without the
+# platform stream backends of the audio library. It is also linked into `audio` below.
+set(CORAL_AUDIO_PUBLIC_HDR_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+set(CORAL_AUDIO_SESSION_TARGET audio-session)
+set(CORAL_AUDIO_SESSION_SRCS
+    src/AudioSession.cpp
+    private/audio/AudioSessionBackend.h
+    coral/audio/AudioSession.h
+)
+
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/darwin/AudioSessionDarwin.mm)
+elseif (ANDROID)
+  list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/android/AudioSessionAndroid.cpp)
+else ()
+  list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/common/AudioSessionNull.cpp)
+endif ()
+
+add_library(${CORAL_AUDIO_SESSION_TARGET} STATIC ${CORAL_AUDIO_SESSION_SRCS})
+target_include_directories(${CORAL_AUDIO_SESSION_TARGET} PUBLIC ${CORAL_AUDIO_PUBLIC_HDR_DIR})
+# AudioSession uses only public type declarations from codec/ and media/; the libraries themselves
+# are not linked, so a mobile demo that only needs the session does not pull in the extractor and
+# codecs. Their include directories are still part of the public header closure.
+foreach (_coral_session_include_dep codec media)
+  if (TARGET ${_coral_session_include_dep})
+    get_target_property(_coral_session_include_dirs ${_coral_session_include_dep} INTERFACE_INCLUDE_DIRECTORIES)
+    if (_coral_session_include_dirs)
+      target_include_directories(${CORAL_AUDIO_SESSION_TARGET} PUBLIC ${_coral_session_include_dirs})
+    endif ()
+  endif ()
+endforeach ()
+target_link_libraries(${CORAL_AUDIO_SESSION_TARGET} PRIVATE minilog)
+set_target_properties(${CORAL_AUDIO_SESSION_TARGET} PROPERTIES OUTPUT_NAME coral-audio-session)
+
+if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  target_link_libraries(${CORAL_AUDIO_SESSION_TARGET} PRIVATE "-framework AVFoundation")
+endif ()
+
+if (ANDROID)
+  target_link_libraries(${CORAL_AUDIO_SESSION_TARGET} PRIVATE log)
+endif ()
+
+# The public headers are included as <coral/audio/...>, so `coral/` is what goes under include/.
+install(DIRECTORY ${CORAL_AUDIO_PUBLIC_HDR_DIR}/coral DESTINATION include)
+install(TARGETS ${CORAL_AUDIO_SESSION_TARGET}
+    ARCHIVE DESTINATION lib
+    LIBRARY DESTINATION lib
+    RUNTIME DESTINATION bin)
+
+# ==================================================================================================
 # CoralAudio library
 # ==================================================================================================
 # The target is named `audio`, which is what the rest of Coral links; the artifact is named
 # `coral-audio` so the installed library is libcoral-audio.a or libcoral-audio.so.
+if (CORALAUDIO_BUILD_AUDIO)
 add_subdirectory(resampler)
 
 set(CORAL_AUDIO_TARGET audio)
-set(CORAL_AUDIO_PUBLIC_HDR_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
 set(PUBLIC_HDRS
     coral/audio/AudioBuffer.h
@@ -445,13 +504,20 @@ if (ANDROID)
 endif ()
 
 if (APPLE)
-  list(APPEND SRCS
-      # The builder is common API backed by a platform hook; the Windows, Linux, Android and macOS
-      # builders each live next to their stream.
-      src/platform/darwin/AudioStreamBuilder.cpp
-      src/platform/darwin/AudioStreamCoreAudio.cpp
-      src/platform/darwin/AudioStreamCoreAudio.h
-  )
+  # The builder is common API backed by a platform hook; the Windows, Linux and Android builders each
+  # live next to their stream. macOS uses AUHAL; iOS uses RemoteIO.
+  list(APPEND SRCS src/platform/darwin/AudioStreamBuilder.cpp)
+  if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    list(APPEND SRCS
+        src/platform/ios/AudioStreamIOS.cpp
+        src/platform/ios/AudioStreamIOS.h
+    )
+  else ()
+    list(APPEND SRCS
+        src/platform/darwin/AudioStreamCoreAudio.cpp
+        src/platform/darwin/AudioStreamCoreAudio.h
+    )
+  endif ()
 endif ()
 
 if (LINUX)
@@ -504,6 +570,7 @@ target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC event)
 target_link_libraries(${CORAL_AUDIO_TARGET} PRIVATE minilog)
 target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC resampler)
 target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC sonic)
+target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC ${CORAL_AUDIO_SESSION_TARGET})
 
 if (ANDROID)
   target_link_libraries(${CORAL_AUDIO_TARGET} PRIVATE OpenSLES)
@@ -546,8 +613,6 @@ install(TARGETS ${CORAL_AUDIO_TARGET}
     ARCHIVE DESTINATION lib
     LIBRARY DESTINATION lib
     RUNTIME DESTINATION bin)
-# The public headers are included as <coral/audio/...>, so `coral/` is what goes under include/.
-install(DIRECTORY ${CORAL_AUDIO_PUBLIC_HDR_DIR}/coral DESTINATION include)
 
 # ==================================================================================================
 # Unit Tests
@@ -563,6 +628,7 @@ if (CORAL_BUILD_TESTS)
 
   add_subdirectory(tests)
 endif ()
+endif () # CORALAUDIO_BUILD_AUDIO
 
 # ==================================================================================================
 # Examples
@@ -570,6 +636,6 @@ endif ()
 # The demos are a separate project that can be configured on its own (`cmake -S examples ...`); they
 # are built as part of this repository only when it is the top-level project. An application that
 # adds CoralAudio as a submodule gets the libraries it links and no example executables.
-if (CORAL_AUDIO_TOP_LEVEL)
+if (CORAL_AUDIO_TOP_LEVEL AND CORALAUDIO_BUILD_AUDIO)
   add_subdirectory(examples)
 endif ()

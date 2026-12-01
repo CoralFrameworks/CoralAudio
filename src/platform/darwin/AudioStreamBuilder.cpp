@@ -17,7 +17,8 @@
 /**
  * @file AudioStreamBuilder.cpp
  *
- * The macOS implementation of the two platform hooks of `AudioStreamBuilder`.
+ * The Apple implementation of the two platform hooks of `AudioStreamBuilder`: the macOS AUHAL
+ * stream or, for iOS, the RemoteIO stream.
  *
  * The common `openStream()` in `src/common/AudioStreamBuilder.cpp` validates and owns the shared
  * pointer; these two functions only decide which concrete stream is created and whether it opened.
@@ -26,14 +27,24 @@
 
 #include "private/audio/AudioStreamBuilder.h"
 
+#include <TargetConditionals.h>
+
+#if TARGET_OS_IPHONE
+#include "platform/ios/AudioStreamIOS.h"
+#else
 #include "AudioStreamCoreAudio.h"
+#endif
 
 #include <minilog/log.h>
 
 namespace coral {
 
 AudioStream* AudioStreamBuilder::build() const {
+#if TARGET_OS_IPHONE
+  return new AudioStreamIOS(*this);
+#else
   return new AudioStreamCoreAudio(*this);
+#endif
 }
 
 Result AudioStreamBuilder::openStreamInternal(AudioStream** streamPP) {

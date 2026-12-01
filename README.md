@@ -24,13 +24,16 @@ src/
   flowgraph/            the internal render graph nodes
   platform/
     android/            AAudio, OpenSL ES
-    darwin/             Core Audio (AUHAL)
+    darwin/             Core Audio (AUHAL, macOS) and AVAudioSession
+    ios/                RemoteIO AudioStream
     linux/              ALSA
     win32/              WASAPI
 tests/                  the tests, one executable per area plus the platform stream test
 examples/               the standalone demo project (not built by a consumer)
-assets/                 the fixtures of the tests and the demo
 scripts/                the bootstrap tools that fetch the dependency repositories
+android/                AudioSession demo for Android devices
+ios/                    AudioSession demo for the iOS simulator
+assets/                 the fixtures of the tests and the demo
 ```
 
 `AudioStream` is the platform boundary. The graph, the player and the recorder never touch a device
@@ -57,36 +60,40 @@ The backends differ in how they own the device, not in that contract:
 
 ## Building
 
-CoralAudio is a standalone CMake project. Its dependency repositories are declared in `.gitmodules`
-but are not part of this checkout, so fetch them first with the bootstrap tool for the host:
+CoralAudio supports two checkout layouts with the same CMake project:
 
-macOS / Linux:
+**Repository checkout.** The dependency repositories are declared in `.gitmodules`. Fetch them once
+with the bootstrap tool for the host:
 
 ```sh
+# macOS / Linux
 ./scripts/bootstrap.sh
 ```
 
-Windows PowerShell:
-
 ```powershell
+# Windows PowerShell
 .\scripts\bootstrap.ps1
 ```
 
-If the PowerShell execution policy blocks local scripts, run it through
-`powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1`.
+The tool clones or fast-forwards every dependency into `external/` and `third_party/`, initializes
+the nested Minilog, zlib and GoogleTest repositories, and is safe to rerun. It stops instead of
+discarding local changes.
 
-The tool reads `.gitmodules` and, for every entry, clones the repository from its default remote
-branch into the declared path. An existing checkout is updated with a fast-forward pull, and a
-detached submodule checkout is switched back to the remote default branch. When a parent repository
-needs nested repositories, the tool initializes those too (Minilog for CoralCore, zlib for libz and
-GoogleTest for libgtest). Nested repositories that the dependencies mark as `update = none` are
-skipped by their own recursive update, because this project supplies those targets itself. The tool
-is idempotent and stops with an error instead of discarding local changes.
+**Local development workspace.** `CoralCore` and `CoralMedia` are checked out as siblings, so a
+change is committed in that repository and the next CoralAudio configure sees it:
 
-Because the checkouts follow the remote branches rather than the commits recorded by this repository,
-`git status` can report the dependency directories as modified or untracked; that is expected.
+```
+CoralFrameworks/
+  CoralAudio/
+  CoralCore/
+  CoralMedia/
+  ...
+```
 
-The repositories it manages are:
+No bootstrap step is needed in this layout. CMake prefers the sibling directories; the `external/`
+paths remain the fallback for a repository checkout.
+
+The repositories the bootstrap tool manages are:
 
 | Path | Contents |
 | --- | --- |
@@ -132,24 +139,29 @@ The CMake target is `audio` and the artifact is `coral-audio`: the default build
 The configure locates the third-party tree itself, in this order, and uses the first candidate that
 has the wrapper it needs:
 
-1. `third_party/` — a standalone checkout (and what CLion sees first);
-2. `../../third_party` — the application tree, two levels above `frameworks/CoralAudio`;
-3. `external/CoralMedia/third_party` and `external/CoralCore/third_party` — the copies the framework
-   submodules carry.
+1. `third_party/` — CoralAudio's own tree;
+2. `../CoralCore/third_party` — the sibling foundation checkout;
+3. `../CoralMedia/third_party` — the sibling media checkout;
+4. `external/CoralMedia/third_party` and `external/CoralCore/third_party` — a bootstrap checkout;
+5. `../../third_party` — the application tree, two levels above `frameworks/CoralAudio`.
 
 `-DCORAL_SHARED_THIRD_PARTY_DIR=<directory>` overrides the search; the directory has to contain
-`libgtest/coral` and `libz/coral`. `third_party/sonic` is vendored directly in this repository and
-needs no submodule.
+`libgtest/coral` and `libz/coral`. `third_party/sonic` is vendored directly in the CoralAudio
+repository.
+
+CoralCore and CoralMedia are resolved from the sibling directories first, then from `external/`.
+`-DCORAL_CORE_DIR` and `-DCORAL_MEDIA_DIR` point at another checkout when the workspace is arranged
+differently.
 
 When CoralAudio is added to an application as a subproject, the application provides CoralCore,
 CoralMedia and the third-party targets first; the `NOT TARGET` guards in the root `CMakeLists.txt`
-then skip the submodules and no dependency is configured twice.
+then skip the sibling checkouts and no dependency is configured twice.
 
 ### CLion and other IDEs
 
-Run `scripts/bootstrap.sh` (or `scripts/bootstrap.ps1` on Windows) once, then open the repository
-root in CLion as a CMake project; its bundled CMake and Ninja need no extra argument. The configure
-reports the tree it picked:
+For a repository checkout, run the bootstrap tool once; for a sibling development workspace, open
+the repository root in CLion as a CMake project; its bundled CMake and Ninja need no extra argument.
+The configure reports the tree it picked:
 
 ```
 -- CoralAudio third-party tree: /path/to/CoralAudio/third_party
@@ -160,6 +172,21 @@ without the tests, so an incomplete IDE checkout can still be used. zlib is requ
 codec module, so `third_party/libz` has to be present or `-DCORAL_SHARED_THIRD_PARTY_DIR` has to name
 a tree that has it. Use `-DCORAL_BUILD_TESTS=OFF` in the CLion CMake profile when the tests are not
 wanted at all.
+
+## iOS
+
+iOS uses `src/platform/ios/AudioStreamIOS`, a RemoteIO `AudioStream` backend, rather than the macOS
+AUHAL class: RemoteIO is a different audio-unit subtype with no HAL device object. One process-wide
+`RemoteIOUnitHost` owns a single unit and shares it between the input and output streams (element 1
+and element 0), starting it on the first stream and stopping it on the last. The unit follows the
+active `AVAudioSession` route, reports the route's sample rate/channel count, and CoralAudio's
+converters adapt the graph to them. The render path is verified in the simulator; the capture path
+is implemented but not yet exercised by the demo. `AVAudioSession` category, activation and
+interruption/route policy remain in `AudioSession`.
+
+`AVAudioEngine` is deliberately not used. macOS uses AUHAL instead of RemoteIO; one AUHAL unit can
+carry both directions, but macOS supports separate input/output units, so `AudioStreamCoreAudio`
+keeps one unit per stream. See [ios/README.md](ios/README.md).
 
 ## macOS
 
@@ -202,7 +229,60 @@ cmake --build build/examples
 The demo plays `assets/music/music.wav` from the repository root by default; pass a file and a
 number of seconds to override both.
 
-A project that consumes CoralAudio as a submodule does not get the example executable: the root
+A project that consumes CoralAudio as a subproject does not get the example executable: the root
 `CMakeLists.txt` adds `examples/` only when it is the top-level project.
 
 See [examples/README.md](examples/README.md) for what the demo verifies.
+
+## AudioSession
+
+`coral/audio/AudioSession.h` is the cross-platform session layer. It owns the process-level policy
+and event source that AVFAudio expresses through `AVAudioSession` and Android through
+`AudioManager` audio focus:
+
+- category/usage and activation;
+- interruption began/ended (`Transient`, `TransientCanDuck`, `Permanent`);
+- output route changes and session disconnects;
+- media-services reset;
+- a serialized listener dispatch; the platform notification is never forwarded to the audio render
+  thread directly.
+
+It deliberately does **not** decide when to resume. The application, or a playback coordinator on
+top of it, calls `activate()` and restarts the engine/player only when the user and the platform
+allow it. `AVAudioSession`'s `shouldResume` and Android's focus gain are hints, not commands.
+
+The target `audio-session` builds independently of the graph and is linked into `audio`. The iOS
+backend is `src/platform/darwin/AudioSessionDarwin.mm` (AVAudioSession); the Android backend is
+`src/platform/android/AudioSessionAndroid.cpp` plus the Java bridge in the Android demo. Other
+desktop platforms use the no-op backend in `src/platform/common/AudioSessionNull.cpp` for now.
+
+## Mobile demos
+
+The two demo projects verify the session layer on the platforms where the focus and route rules
+actually differ.
+
+### iOS simulator
+
+```sh
+./ios/build-simulator.sh                 # build, install and launch
+./ios/build-simulator.sh --auto-demo     # run the scripted session sequence
+```
+
+The simulator verifies `AVAudioSession` category/activation, the RemoteIO audio unit, the
+CoralAudio engine/player, the C++ state machine and the injected events. It cannot produce a real
+phone-call interruption, a Bluetooth or wired-headphone route change, or a media-services reset;
+those need an iPhone. The app exposes the same `simulate*` hooks for that reason. See
+[ios/README.md](ios/README.md).
+
+### Android device
+
+```sh
+./android/build.sh --install
+./android/build.sh --install --auto-demo
+```
+
+The Android demo requests audio focus through a small Java bridge, plays a looping CoralAudio
+`AudioPlayerNode`, and pauses/ducks/resumes from the C++ session events. It builds the full `audio`
+target; NDK 30 is pinned, and the CoralMedia patch also keeps older NDK libc++ versions working.
+Real focus loss can be triggered by another media app or a call; the demo also exposes the
+simulator hooks. See [android/README.md](android/README.md).

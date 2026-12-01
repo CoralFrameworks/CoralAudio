@@ -46,9 +46,9 @@ cmake --build build/examples
 ./build/examples/audio_engine_demo assets/music/music.wav 5
 ```
 
-The standalone configure resolves CoralCore and CoralMedia from `external/` and adds the framework
-the same way the application root does, so the submodules have to be initialized first (see the
-header of the repository README).
+The standalone configure resolves CoralCore and CoralMedia from the sibling directories and adds
+the framework the same way the application root does (see the Building section of the repository
+README).
 
 The demo needs a real output device. `CORAL_COREAUDIO_DEVICE` selects one on macOS; the other
 platform backends use their default device.

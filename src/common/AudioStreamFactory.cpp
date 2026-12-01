@@ -16,10 +16,18 @@
 
 #include "private/audio/AudioStreamFactory.h"
 
+#if defined(APPLE) || defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #if defined(ANDROID) || defined(__ANDROID__)
 #include "platform/android/AudioStreamAndroid.h"
 #elif defined(APPLE) || defined(__APPLE__)
+#if TARGET_OS_IPHONE
+#include "platform/ios/AudioStreamIOS.h"
+#else
 #include "platform/darwin/AudioStreamCoreAudio.h"
+#endif
 #elif defined(LINUX) || defined(__linux__)
 #include "platform/linux/AudioStreamAlsa.h"
 #elif defined(WIN32) || defined(_WIN32)
@@ -29,12 +37,16 @@
 namespace coral {
 namespace {
 class BuiltinStreamFactory final : public AudioStreamFactory {
-public:
+  public:
   std::shared_ptr<AudioStream> create(const AudioStreamBuilder& builder) override {
 #if defined(ANDROID) || defined(__ANDROID__)
     return AudioStreamAndroid::Create(builder);
 #elif defined(APPLE) || defined(__APPLE__)
+#if TARGET_OS_IPHONE
+    return AudioStreamIOS::Create(builder);
+#else
     return AudioStreamCoreAudio::Create(builder);
+#endif
 #elif defined(LINUX) || defined(__linux__)
     return AudioStreamAlsa::Create(builder);
 #elif defined(WIN32) || defined(_WIN32)
@@ -43,7 +55,7 @@ public:
     return nullptr;
   }
 };
-} // namespace anonymous
+} // namespace
 
 std::unique_ptr<AudioStreamFactory> CreateBuiltinAudioStreamFactory() {
   return std::make_unique<BuiltinStreamFactory>();

@@ -3,6 +3,9 @@
 #
 # Each test is a standalone executable named tests_<Thing>, registered with CTest.
 # ==================================================================================================
+add_executable(tests_AudioSession tests_AudioSession.cpp)
+target_link_libraries(tests_AudioSession PRIVATE audio-session)
+
 add_executable(tests_AudioConverter tests_AudioConverter.cpp)
 target_link_libraries(tests_AudioConverter PRIVATE audio)
 
@@ -23,6 +26,7 @@ add_executable(tests_AudioPlayerRecorder tests_AudioPlayerRecorder.cpp)
 target_link_libraries(tests_AudioPlayerRecorder PRIVATE audio)
 target_compile_definitions(tests_AudioPlayerRecorder PRIVATE CORAL_ASSETS_DIR="${CORAL_TEST_DATA_DIR}")
 
+add_test(NAME tests_AudioSession COMMAND tests_AudioSession)
 add_test(NAME tests_AudioConverter COMMAND tests_AudioConverter)
 add_test(NAME test_AudioThreadPriority COMMAND test_AudioThreadPriority)
 add_test(NAME tests_AudioEngine COMMAND tests_AudioEngine)

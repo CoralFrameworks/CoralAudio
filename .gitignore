@@ -11,3 +11,15 @@ toolchains
 /out*
 /build
 /build-*
+
+# Android demo
+android/.gradle/
+android/local.properties
+android/**/.cxx/
+android/build/
+android/app/build/
+
+# Locally checked-out third-party dependencies; CMake can also use the sibling copies.
+/third_party/libgtest/
+/third_party/libyuv/
+/third_party/libz/
