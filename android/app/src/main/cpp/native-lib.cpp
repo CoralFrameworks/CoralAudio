@@ -18,6 +18,7 @@
 #include <coral/audio/AudioEngine.h>
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/AudioMixerNode.h>
+#include <coral/audio/AudioPlaybackCoordinator.h>
 #include <coral/audio/AudioPlayerNode.h>
 #include <coral/audio/AudioSession.h>
 #include <coral/audio/AudioSessionAndroid.h>
@@ -57,11 +58,9 @@ std::shared_ptr<AudioSession> gSession;
 std::shared_ptr<AudioEngine> gEngine;
 std::shared_ptr<AudioPlayerNode> gPlayer;
 std::shared_ptr<AudioMixerNode> gMixer;
+std::shared_ptr<AudioPlaybackCoordinator> gCoordinator;
 
 std::mutex gLock;
-bool gPlaying = false;
-bool gResumeAfterInterruption = false;
-bool gDucked = false;
 
 JNIEnv* acquireEnv(bool* attached) {
   *attached = false;
@@ -135,115 +134,61 @@ std::unique_ptr<AudioPCMBuffer> makeToneBuffer() {
 }
 
 void startPlaybackLocked() {
-  if (!gEngine || !gPlayer) {
+  if (!gCoordinator) {
     return;
   }
   Error* error = nullptr;
-  if (gSession && gSession->state() != AudioSessionState::Active) {
-    if (!gSession->activate(&error)) {
-      notifyJava(Event::Log,
-              std::string("Session activation failed: ") + (error != nullptr ? error->failureReason : "unknown"));
-      delete error;
-      return;
-    }
+  if (!gCoordinator->play(&error)) {
+    notifyJava(Event::Log,
+            std::string("Playback start failed: ") + (error != nullptr ? error->failureReason : "unknown"));
+    delete error;
+    return;
   }
   delete error;
-
-  if (!gEngine->isRunning()) {
-    if (const auto startError = gEngine->start(); startError.has_value()) {
-      notifyJava(Event::Log, "AudioEngine start failed: " + startError->failureReason);
-      return;
-    }
-  }
-  if (gMixer) {
-    gMixer->setOutputVolume(1.0f);
-  }
-  gPlayer->play();
-  gPlaying = true;
-  gDucked = false;
   notifyJava(Event::Log, "Playback started.");
 }
 
 void pausePlaybackLocked() {
-  if (gPlayer) {
-    gPlayer->pause();
+  if (gCoordinator) {
+    gCoordinator->pause();
   }
-  if (gEngine && gEngine->isRunning()) {
-    gEngine->pause();
-  }
-  gPlaying = false;
-  gDucked = false;
-  notifyJava(Event::Log, "Playback paused.");
 }
 
 class DemoSessionListener final : public AudioSessionListener {
   public:
   void onInterruptionBegan(const AudioInterruptionType type) override {
     const std::lock_guard<std::mutex> guard(gLock);
-    gResumeAfterInterruption = gPlaying;
     switch (type) {
       case AudioInterruptionType::TransientCanDuck:
-        if (gPlaying && gMixer) {
-          gMixer->setOutputVolume(0.2f);
-          gDucked = true;
-          notifyJava(Event::InterruptionCanDuck, "Interruption: transient-can-duck; volume 0.2.");
-        } else {
-          notifyJava(Event::InterruptionCanDuck, "Interruption: transient-can-duck while not playing.");
-        }
+        notifyJava(Event::InterruptionCanDuck, "Interruption: transient-can-duck.");
         break;
       case AudioInterruptionType::Permanent:
-        gResumeAfterInterruption = false;
         notifyJava(Event::InterruptionPermanent, "Interruption: permanent.");
-        pausePlaybackLocked();
         break;
       case AudioInterruptionType::Transient:
       default:
         notifyJava(Event::InterruptionTransient, "Interruption: transient.");
-        pausePlaybackLocked();
         break;
     }
   }
 
   void onInterruptionEnded(const bool shouldResume) override {
-    const std::lock_guard<std::mutex> guard(gLock);
     notifyJava(shouldResume ? Event::InterruptionEndedResume : Event::InterruptionEndedNoResume,
             std::string("Interruption ended; shouldResume=") + (shouldResume ? "true" : "false"));
-    if (gDucked && gMixer) {
-      gMixer->setOutputVolume(1.0f);
-      gDucked = false;
-    }
-    const bool wasPlaying = gResumeAfterInterruption;
-    gResumeAfterInterruption = false;
-    if (wasPlaying && shouldResume) {
-      startPlaybackLocked();
-    } else {
-      notifyJava(Event::Log, "Not resuming automatically.");
-    }
   }
 
   void onRouteChanged(const AudioRouteChangeReason reason, const AudioRoute& previousRoute,
           const AudioRoute& currentRoute) override {
-    const std::lock_guard<std::mutex> guard(gLock);
     const bool lost = reason == AudioRouteChangeReason::OldDeviceUnavailable;
     notifyJava(lost ? Event::RouteLost : Event::Log, "Route: " + previousRoute.name + " -> " + currentRoute.name);
-    if (lost) {
-      gResumeAfterInterruption = false;
-      pausePlaybackLocked();
-    }
   }
 
   void onSessionDisconnected() override {
-    const std::lock_guard<std::mutex> guard(gLock);
     notifyJava(Event::SessionReset, "Session disconnected.");
-    gResumeAfterInterruption = false;
-    pausePlaybackLocked();
   }
 
   void onMediaServicesReset() override {
-    const std::lock_guard<std::mutex> guard(gLock);
     notifyJava(Event::SessionReset, "Media services reset; rebuild the audio objects.");
-    gResumeAfterInterruption = false;
-    pausePlaybackLocked();
   }
 
   void onSessionStateChanged(const AudioSessionState oldState, const AudioSessionState newState) override {
@@ -252,7 +197,21 @@ class DemoSessionListener final : public AudioSessionListener {
   }
 };
 
+class DemoCoordinatorListener final : public AudioPlaybackCoordinator::Listener {
+  public:
+  void onCoordinatorStateChanged(const AudioPlaybackCoordinator::State oldState,
+          const AudioPlaybackCoordinator::State newState) override {
+    notifyJava(Event::Log, "Coordinator state: " + std::to_string(static_cast<int>(oldState)) + " -> " +
+                                   std::to_string(static_cast<int>(newState)));
+  }
+
+  void onCoordinatorError(const Error& error) override {
+    notifyJava(Event::Log, "Coordinator error: " + error.failureReason);
+  }
+};
+
 std::shared_ptr<DemoSessionListener> gListener;
+std::shared_ptr<DemoCoordinatorListener> gCoordinatorListener;
 
 } // namespace
 
@@ -294,14 +253,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_coral_audio_demo_MainActivity_nativeI
   delete error;
   error = nullptr;
 
-  if (!gSession->activate(&error)) {
-    notifyJava(Event::Log,
-            std::string("Session activate failed: ") + (error != nullptr ? error->failureReason : "unknown"));
-  } else {
-    notifyJava(Event::Log, "Session activated.");
-  }
-  delete error;
-
+  gCoordinator.reset();
   gEngine = AudioEngine::Create();
   gPlayer = std::make_shared<AudioPlayerNode>();
   gEngine->attachNode(gPlayer);
@@ -320,13 +272,20 @@ extern "C" JNIEXPORT void JNICALL Java_com_coral_audio_demo_MainActivity_nativeI
     notifyJava(Event::Log, "Could not create the CoralAudio tone buffer.");
   }
   gEngine->prepare();
+  gCoordinator = AudioPlaybackCoordinator::Create(gSession, gEngine, gMixer, gPlayer);
+  if (gCoordinator) {
+    gCoordinatorListener = std::make_shared<DemoCoordinatorListener>();
+    gCoordinator->addListener(gCoordinatorListener);
+    notifyJava(Event::Log, "AudioPlaybackCoordinator is handling session policy.");
+  } else {
+    notifyJava(Event::Log, "Could not create the AudioPlaybackCoordinator.");
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_coral_audio_demo_MainActivity_nativePlayPause(JNIEnv* /* env */,
         jobject /* activity */) {
   const std::lock_guard<std::mutex> guard(gLock);
-  if (gPlaying) {
-    gResumeAfterInterruption = false;
+  if (gCoordinator && gCoordinator->isPlaying()) {
     pausePlaybackLocked();
   } else {
     startPlaybackLocked();
@@ -399,6 +358,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_coral_audio_demo_MainActivity_nativeS
         jobject /* activity */) {
   {
     const std::lock_guard<std::mutex> guard(gLock);
+    gCoordinator.reset();
+    gCoordinatorListener.reset();
     if (gSession && gListener) {
       gSession->removeListener(gListener);
     }

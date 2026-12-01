@@ -4,6 +4,7 @@
 #include <coral/audio/AudioEngine.h>
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/AudioMixerNode.h>
+#include <coral/audio/AudioPlaybackCoordinator.h>
 #include <coral/audio/AudioPlayerNode.h>
 #include <coral/audio/AudioSession.h>
 
@@ -70,6 +71,8 @@ std::unique_ptr<AudioPCMBuffer> makeToneBuffer() {
 - (void)handleSessionDisconnected;
 - (void)handleMediaServicesReset;
 - (void)handleSessionStateChangedFrom:(NSInteger)oldState to:(NSInteger)newState;
+- (void)handleCoordinatorStateChangedFrom:(NSInteger)oldState to:(NSInteger)newState;
+- (void)handleCoordinatorError:(NSString*)message;
 @end
 
 /**
@@ -134,6 +137,37 @@ class DemoSessionListener final : public AudioSessionListener {
   __unsafe_unretained ViewController* mOwner;
 };
 
+/**
+ * Forwards the playback coordinator state to the view controller. The coordinator applies the
+ * session policy, so the controller only displays it.
+ */
+class DemoCoordinatorListener final : public AudioPlaybackCoordinator::Listener {
+  public:
+  explicit DemoCoordinatorListener(ViewController* owner)
+          : mOwner(owner) {}
+
+  void onCoordinatorStateChanged(const AudioPlaybackCoordinator::State oldState,
+          const AudioPlaybackCoordinator::State newState) override {
+    ViewController* owner = mOwner;
+    const NSInteger from = static_cast<NSInteger>(oldState);
+    const NSInteger to = static_cast<NSInteger>(newState);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [owner handleCoordinatorStateChangedFrom:from to:to];
+    });
+  }
+
+  void onCoordinatorError(const Error& error) override {
+    ViewController* owner = mOwner;
+    NSString* message = [NSString stringWithUTF8String:error.failureReason.c_str()];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [owner handleCoordinatorError:message];
+    });
+  }
+
+  private:
+  __unsafe_unretained ViewController* mOwner;
+};
+
 @implementation ViewController {
   std::shared_ptr<AudioSession> _session;
   std::shared_ptr<DemoSessionListener> _listener;
@@ -141,14 +175,13 @@ class DemoSessionListener final : public AudioSessionListener {
   std::shared_ptr<AudioEngine> _engine;
   std::shared_ptr<AudioPlayerNode> _player;
   std::shared_ptr<AudioMixerNode> _mixer;
+  std::shared_ptr<AudioPlaybackCoordinator> _coordinator;
+  std::shared_ptr<DemoCoordinatorListener> _coordinatorListener;
 
   UILabel* _statusLabel;
   UIButton* _playButton;
   UITextView* _logView;
 
-  BOOL _playing;
-  BOOL _resumeAfterInterruption;
-  BOOL _ducked;
   BOOL _autoDemoStarted;
 }
 
@@ -190,6 +223,8 @@ class DemoSessionListener final : public AudioSessionListener {
 }
 
 - (void)dealloc {
+  _coordinator.reset();
+  _coordinatorListener.reset();
   if (_session && _listener) {
     _session->removeListener(_listener);
   }
@@ -316,9 +351,10 @@ class DemoSessionListener final : public AudioSessionListener {
   }
   const BOOL running = _engine != nullptr && _engine->isRunning();
   const float volume = _mixer != nullptr ? _mixer->getOutputVolume() : 0.0f;
+  const BOOL playing = _coordinator != nullptr && _coordinator->isPlaying();
   _statusLabel.text = [NSString stringWithFormat:@"Session: %@ | engine: %@ | volume: %.1f", state,
           (running ? @"running" : @"stopped"), volume];
-  [_playButton setTitle:(_playing ? @"Pause" : @"Play") forState:UIControlStateNormal];
+  [_playButton setTitle:(playing ? @"Pause" : @"Play") forState:UIControlStateNormal];
 }
 
 // ==================================================================================================
@@ -345,14 +381,6 @@ class DemoSessionListener final : public AudioSessionListener {
   delete error;
   error = nullptr;
 
-  if (!_session->activate(&error)) {
-    [self appendSessionLog:[NSString stringWithFormat:@"activate failed: %s\n",
-                                   error != nullptr ? error->failureReason.c_str() : "unknown"]];
-  } else {
-    [self appendSessionLog:@"Session activated with the playback category.\n"];
-  }
-  delete error;
-
   _engine = AudioEngine::Create();
   _player = std::make_shared<AudioPlayerNode>();
   _engine->attachNode(_player);
@@ -370,54 +398,37 @@ class DemoSessionListener final : public AudioSessionListener {
   _player->scheduleBuffer(std::move(tone), std::nullopt, AudioPlayerNode::BufferOptions::kBufferLoops,
           AudioPlayerNode::CompletionHandler{});
   _engine->prepare();
-
-  [self appendSessionLog:@"CoralAudio engine prepared: 480 Hz looping tone, RemoteIO output.\n"];
+  _coordinator = AudioPlaybackCoordinator::Create(_session, _engine, _mixer, _player);
+  if (_coordinator) {
+    _coordinatorListener = std::make_shared<DemoCoordinatorListener>(self);
+    _coordinator->addListener(_coordinatorListener);
+    [self appendSessionLog:@"CoralAudio engine prepared: 480 Hz looping tone, RemoteIO output.\n"];
+  } else {
+    [self appendSessionLog:@"Could not create the AudioPlaybackCoordinator.\n"];
+  }
   [self updateStatus];
 }
 
 - (void)startPlayback {
-  if (!_engine || !_player) {
+  if (!_coordinator) {
     return;
   }
   Error* error = nullptr;
-  if (_session->state() != AudioSessionState::Active) {
-    if (!_session->activate(&error)) {
-      [self appendSessionLog:[NSString stringWithFormat:@"activate failed: %s\n",
-                                     error != nullptr ? error->failureReason.c_str() : "unknown"]];
-      delete error;
-      return;
-    }
+  if (!_coordinator->play(&error)) {
+    [self appendSessionLog:[NSString stringWithFormat:@"Playback start failed: %s\n",
+                                   error != nullptr ? error->failureReason.c_str() : "unknown"]];
+    delete error;
+    return;
   }
   delete error;
-
-  if (!_engine->isRunning()) {
-    if (const auto startError = _engine->start(); startError.has_value()) {
-      [self appendSessionLog:[NSString stringWithFormat:@"AudioEngine start failed: %s\n",
-                                     startError->failureReason.c_str()]];
-      return;
-    }
-  }
-  _mixer->setOutputVolume(1.0f);
-  _player->play();
-  _playing = YES;
-  _ducked = NO;
   [self appendSessionLog:@"Playback started.\n"];
   [self updateStatus];
 }
 
 - (void)pausePlayback {
-  if (!_playing && (!_engine || !_engine->isRunning())) {
-    return;
+  if (_coordinator) {
+    _coordinator->pause();
   }
-  if (_player) {
-    _player->pause();
-  }
-  if (_engine && _engine->isRunning()) {
-    _engine->pause();
-  }
-  _playing = NO;
-  _ducked = NO;
-  [self appendSessionLog:@"Playback paused.\n"];
   [self updateStatus];
 }
 
@@ -426,8 +437,7 @@ class DemoSessionListener final : public AudioSessionListener {
 // ==================================================================================================
 
 - (void)onPlayPause {
-  if (_playing) {
-    _resumeAfterInterruption = NO;
+  if (_coordinator && _coordinator->isPlaying()) {
     [self pausePlayback];
   } else {
     [self startPlayback];
@@ -490,66 +500,39 @@ class DemoSessionListener final : public AudioSessionListener {
   const auto interruption = static_cast<AudioInterruptionType>(type);
   [self appendSessionLog:[NSString
                                  stringWithFormat:@"Event: interruption began (%@)\n", interruptionName(interruption)]];
-  _resumeAfterInterruption = _playing;
-
-  switch (interruption) {
-    case AudioInterruptionType::TransientCanDuck:
-      if (_playing && _mixer) {
-        _mixer->setOutputVolume(0.2f);
-        _ducked = YES;
-        [self appendSessionLog:@"Ducked to 0.2 while the other audio plays.\n"];
-      }
-      break;
-    case AudioInterruptionType::Permanent:
-      _resumeAfterInterruption = NO;
-      [self pausePlayback];
-      break;
-    case AudioInterruptionType::Transient:
-    default:
-      [self pausePlayback];
-      break;
-  }
   [self updateStatus];
 }
 
 - (void)handleInterruptionEnded:(BOOL)shouldResume {
   [self appendSessionLog:[NSString stringWithFormat:@"Event: interruption ended (shouldResume=%d)\n",
                                  shouldResume ? 1 : 0]];
-  if (_ducked && _mixer) {
-    _mixer->setOutputVolume(1.0f);
-    _ducked = NO;
-  }
-  const BOOL wasPlaying = _resumeAfterInterruption;
-  _resumeAfterInterruption = NO;
-  if (wasPlaying && shouldResume) {
-    [self startPlayback];
-  } else {
-    [self appendSessionLog:@"Not resuming automatically.\n"];
-  }
   [self updateStatus];
 }
 
 - (void)handleRouteChanged:(NSInteger)reason previous:(NSString*)previous current:(NSString*)current {
   [self appendSessionLog:[NSString stringWithFormat:@"Event: route change %ld: %@ -> %@\n", (long) reason, previous,
                                  current]];
-  if (reason == static_cast<NSInteger>(AudioRouteChangeReason::OldDeviceUnavailable)) {
-    _resumeAfterInterruption = NO;
-    [self pausePlayback];
-  }
   [self updateStatus];
 }
 
 - (void)handleSessionDisconnected {
   [self appendSessionLog:@"Event: session disconnected\n"];
-  _resumeAfterInterruption = NO;
-  [self pausePlayback];
   [self updateStatus];
 }
 
 - (void)handleMediaServicesReset {
   [self appendSessionLog:@"Event: media services reset. Rebuild the audio objects.\n"];
-  _resumeAfterInterruption = NO;
-  [self pausePlayback];
+  [self updateStatus];
+}
+
+- (void)handleCoordinatorStateChangedFrom:(NSInteger)oldState to:(NSInteger)newState {
+  [self appendSessionLog:[NSString stringWithFormat:@"Coordinator state: %ld -> %ld\n", (long) oldState,
+                                 (long) newState]];
+  [self updateStatus];
+}
+
+- (void)handleCoordinatorError:(NSString*)message {
+  [self appendSessionLog:[NSString stringWithFormat:@"Coordinator error: %@\n", message]];
   [self updateStatus];
 }
 

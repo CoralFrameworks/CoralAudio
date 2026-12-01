@@ -292,6 +292,7 @@ set(PUBLIC_HDRS
     coral/audio/AudioMixing.h
     coral/audio/AudioNode.h
     coral/audio/AudioOutputSink.h
+    coral/audio/AudioPlaybackCoordinator.h
     coral/audio/AudioPlayer.h
     coral/audio/AudioPlayerNode.h
     coral/audio/AudioRecorder.h
@@ -340,6 +341,7 @@ set(SRCS
     src/AudioBuffer.cpp
     src/AudioConnectionPoint.cpp
     src/AudioEngine.cpp
+    src/AudioPlaybackCoordinator.cpp
     src/AudioFifo.cpp
     src/AudioFile.cpp
     src/AudioFormat.cpp

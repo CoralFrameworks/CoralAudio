@@ -2,7 +2,7 @@
 
 A small UIKit app that exercises `coral::AudioSession` and the CoralAudio audio engine on iOS. The
 engine renders a looping `AudioPlayerNode` through the RemoteIO `AudioStreamIOS` backend, and the
-session listener pauses, ducks or resumes the graph in response to interruptions and route changes.
+playback coordinator pauses, ducks or resumes the graph in response to interruptions and route changes.
 
 The simulator log shows the real RemoteIO unit starting and stopping (`AURemoteIO ... Starting`),
 so this demo exercises the CoralAudio graph, not just the session state machine.
@@ -61,7 +61,7 @@ The simulator can verify:
 - `AVAudioSession` category, mode, options and activation;
 - the RemoteIO audio unit starting, rendering and stopping;
 - the CoralAudio engine and player on the iOS path;
-- the C++ session state machine and the pause/duck/resume policy, including the injected events.
+- the C++ session state machine and the coordinator's pause/duck/resume policy, including the injected events.
 
 It cannot produce a real phone-call interruption, a Bluetooth or wired-headphone route change, or a
 media-services reset. The buttons **Simulate interruption**, **Simulate route loss** and
@@ -85,5 +85,5 @@ recorder use callback mode, which is.
 | `CMakeLists.txt` | Builds the app, the CoralAudio `audio` target and RemoteIO backend |
 | `Info.plist` | UIKit scene configuration |
 | `AppDelegate.mm`, `SceneDelegate.mm` | App lifecycle |
-| `ViewController.mm` | UI, CoralAudio engine/player and session listener |
+| `ViewController.mm` | UI, CoralAudio engine/player and playback coordinator |
 | `build-simulator.sh` | Configure, build, boot, install and launch |

@@ -269,6 +269,37 @@ platform streams.
 the format/rate/channel setters. Android forwards these to AAudio/OpenSL ES; the other backends use
 them where the platform has an equivalent and ignore the rest.
 
+### Playback coordinator
+
+`AudioPlaybackCoordinator` binds one `AudioSession` to one engine/player pair and applies the policy
+that most applications would otherwise repeat:
+
+- transient interruption: pause, remember the user's playback intent, and resume after the
+  interruption only when the platform's `shouldResume` hint allows it;
+- transient-can-duck: lower the mixer volume and keep the graph running;
+- permanent interruption: pause and never auto-resume;
+- output route lost: pause and leave resuming to the application;
+- session disconnect/media-services reset: fail, notify the application, and leave rebuilding to
+  it.
+
+```cpp
+const auto session = coral::AudioSession::Create();
+const auto engine = coral::AudioEngine::Create();
+const auto player = std::make_shared<coral::AudioPlayerNode>();
+const auto mixer = engine->mainMixerNode();
+
+engine->attachNode(player);
+engine->connect(player, mixer, format);
+
+auto coordinator = coral::AudioPlaybackCoordinator::Create(session, engine, mixer, player);
+coordinator->play();    // activate, start/recover and play
+coordinator->pause();   // keep the session active
+coordinator->stop();    // stop and, by default, deactivate the session
+```
+
+The coordinator owns no graph state beyond the player/mixer volume, so the application keeps its
+scheduled buffers and connections. It is covered by `tests_AudioPlaybackCoordinator`.
+
 ## Mobile demos
 
 The two demo projects verify the session layer on the platforms where the focus and route rules

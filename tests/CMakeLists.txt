@@ -20,6 +20,9 @@ add_executable(tests_AudioEngine tests_AudioEngine.cpp)
 target_link_libraries(tests_AudioEngine PRIVATE audio)
 target_compile_definitions(tests_AudioEngine PRIVATE CORAL_ASSETS_DIR="${CORAL_TEST_DATA_DIR}")
 
+add_executable(tests_AudioPlaybackCoordinator tests_AudioPlaybackCoordinator.cpp)
+target_link_libraries(tests_AudioPlaybackCoordinator PRIVATE audio)
+
 # The player and the recorder drive the real endpoints and the file system, so every section
 # of their test is skipped when the endpoint it needs is unavailable.
 add_executable(tests_AudioPlayerRecorder tests_AudioPlayerRecorder.cpp)
@@ -30,6 +33,7 @@ add_test(NAME tests_AudioSession COMMAND tests_AudioSession)
 add_test(NAME tests_AudioConverter COMMAND tests_AudioConverter)
 add_test(NAME test_AudioThreadPriority COMMAND test_AudioThreadPriority)
 add_test(NAME tests_AudioEngine COMMAND tests_AudioEngine)
+add_test(NAME tests_AudioPlaybackCoordinator COMMAND tests_AudioPlaybackCoordinator)
 add_test(NAME tests_AudioPlayerRecorder COMMAND tests_AudioPlayerRecorder)
 
 # The WASAPI stream is the Windows implementation of AudioStream, so the test that

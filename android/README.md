@@ -2,7 +2,7 @@
 
 A plain Android Activity that exercises the cross-platform `coral::AudioSession` and the CoralAudio
 audio engine on a device. The native side builds an `AudioEngine` with a looping `AudioPlayerNode`,
-and the session listener pauses, ducks or resumes it according to the focus/route events.
+and the playback coordinator pauses, ducks or resumes it according to the focus/route events.
 
 The demo links the full `audio` target. It pins `ndkVersion = "30.0.16248370"` for reproducibility.
 The sibling CoralMedia checkout already uses a portable classic-locale parser instead of
@@ -39,7 +39,7 @@ adb shell am start -n com.coral.audio.demo/.MainActivity --ez auto_demo true
 - `Session activated.` proves that `AudioManager.requestAudioFocus` was granted.
 - `CoralAudio tone buffer scheduled` and `Playback started.` prove the engine is rendering.
 - **Simulate interruption** / **End interruption** exercise the C++ state machine and the native
-  pause/resume policy.
+  pause/resume policy; the playback coordinator applies it.
 - **Simulate duck** lowers the mixer output to 0.2 and **End interruption** restores it.
 - **Simulate route loss** and **Simulate service reset** exercise the pause and rebuild paths.
 - A real interruption can be triggered by starting another media app, receiving a call, or asking
@@ -61,6 +61,6 @@ and the two `nativeOnFocusChange` / `nativeOnRouteChange` symbols are the contra
 | --- | --- |
 | `app/src/main/java/.../MainActivity.java` | UI and the scripted demo |
 | `app/src/main/java/.../AudioSessionBridge.java` | AudioManager focus and device callbacks |
-| `app/src/main/cpp/native-lib.cpp` | JNI entry points, CoralAudio engine and session listener |
+| `app/src/main/cpp/native-lib.cpp` | JNI entry points, CoralAudio engine and playback coordinator |
 | `app/src/main/cpp/CMakeLists.txt` | Builds `native-lib` and the `audio` target |
 | `build.sh` | Build, install and launch helper |
