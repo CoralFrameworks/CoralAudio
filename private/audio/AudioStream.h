@@ -488,9 +488,6 @@ protected:
   //!< Number of frames which have been written into the stream
   std::atomic<int64_t> mFramesWritten{};
 
-  //!< Stream content type. For Android, only active on API 28+
-  ContentType mContentType = ContentType::Music;
-
   Result mErrorCallbackResult = Result::OK;
 
 private:

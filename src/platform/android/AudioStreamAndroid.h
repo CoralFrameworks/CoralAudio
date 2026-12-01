@@ -35,6 +35,7 @@ public:
 protected:
   explicit AudioStreamAndroid(const AudioStreamBuilder &builder) noexcept
       : AudioStream(builder) {
+    mDeviceId = builder.getDeviceId();
   }
 
   //!< Stream channel mask. Only active on Android 32+

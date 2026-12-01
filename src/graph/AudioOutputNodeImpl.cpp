@@ -44,6 +44,28 @@ private:
   AudioOutputNodeImpl& mNode;
 };
 
+/**
+ * Reports a closed render stream to the engine. The backend closes the stream first (the
+ * documented error reaction); after that the engine can stop the rest of its I/O and move to
+ * Interrupted/Failed without racing the stream's own close.
+ */
+class AudioGraphOutputErrorCallback final : public AudioStreamErrorCallback {
+  public:
+  explicit AudioGraphOutputErrorCallback(const std::weak_ptr<AudioEngineImpl>& engine) noexcept
+          : mEngine(engine) {}
+
+  bool onError(AudioStream* /* stream */, Result /* error */) override { return false; }
+
+  void onErrorAfterClose(AudioStream* /* stream */, const Result error) override {
+    if (const auto engine = mEngine.lock()) {
+      engine->handleAudioStreamError(error, "render stream", true);
+    }
+  }
+
+  private:
+  std::weak_ptr<AudioEngineImpl> mEngine;
+};
+
 } // namespace anonymous
 
 AudioOutputNodeImpl::AudioOutputNodeImpl()
@@ -145,13 +167,13 @@ void AudioOutputNodeImpl::prepareBeforeRendering() {
   mAudioStream.reset();
 
   auto builder = AudioStreamBuilder();
-  const auto result =
-    builder.setDirection(Direction::Render)
-           .setChannelCount(mAudioFormat->getChannelCount())
-           .setSampleRate(static_cast<uint64_t>(mAudioFormat->getSampleRate()))
-           .setFormat(sampleFormat)
-           .setDataCallback(std::make_shared<AudioGraphOutputNodeCallback>(*this))
-           .openStream(mAudioStream);
+  const auto result = builder.setDirection(Direction::Render)
+                              .setChannelCount(mAudioFormat->getChannelCount())
+                              .setSampleRate(static_cast<uint64_t>(mAudioFormat->getSampleRate()))
+                              .setFormat(sampleFormat)
+                              .setDataCallback(std::make_shared<AudioGraphOutputNodeCallback>(*this))
+                              .setErrorCallback(std::make_shared<AudioGraphOutputErrorCallback>(getEngine()))
+                              .openStream(mAudioStream);
   if (result != Result::OK || mAudioStream == nullptr) {
     mAudioStream.reset();
     MINILOG_ERROR("Failed to create AudioStream: {}", convertToText(result));

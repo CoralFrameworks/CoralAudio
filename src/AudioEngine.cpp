@@ -20,6 +20,7 @@
 
 #include <minilog/log.h>
 
+#include <algorithm>
 #include <ranges>
 #include <sstream>
 
@@ -45,67 +46,133 @@ void AudioEngine::shutdown() {
 }
 
 void AudioEngine::prepare() {
-  if (mStatus.load(std::memory_order_relaxed) == Status::kStatusPrepared) {
+  if (mStatus.load(std::memory_order_relaxed) == State::Prepared) {
     return;
   }
   onPrepare();
 }
 
-void AudioEngine::onPrepare() {
-  mStatus.store(Status::kStatusPrepared);
-}
+void AudioEngine::onPrepare() { setState(State::Prepared); }
 
 std::optional<Error> AudioEngine::start() {
-  if (mStatus.load(std::memory_order_relaxed) == Status::kStatusStarted) {
+  const State current = mStatus.load(std::memory_order_relaxed);
+  if (current == State::Started) {
     MINILOG_DEBUG("The AudioEngine is already started");
     return std::nullopt;
   }
-  // If the AudioEngine is stopped, prepare before start
-  if (mStatus.load(std::memory_order_relaxed) == Status::kStatusStopped) {
+  // A stopped engine and an interrupted/failed one both need a new prepare. A paused engine still
+  // has its prepared graph and can resume without reopening the streams.
+  if (current == State::Stopped || current == State::Interrupted || current == State::Failed) {
     prepare();
   }
   return onStart();
 }
 
 std::optional<Error> AudioEngine::onStart() {
-  mStatus.store(Status::kStatusStarted);
+  setState(State::Started);
   return std::nullopt;
 }
 
 void AudioEngine::pause() {
-  if (mStatus.load(std::memory_order_relaxed) == Status::kStatusPaused) {
-    MINILOG_DEBUG("The AudioEngine is already paused");
+  const State current = mStatus.load(std::memory_order_relaxed);
+  if (current == State::Paused || current == State::Stopped || current == State::Interrupted ||
+          current == State::Failed) {
+    MINILOG_DEBUG("The AudioEngine cannot pause from its current state");
     return;
   }
   onPause();
 }
 
-void AudioEngine::onPause() {
-  mStatus.store(Status::kStatusPaused);
-}
+void AudioEngine::onPause() { setState(State::Paused); }
 
 void AudioEngine::reset() {
-  if (mStatus.load(std::memory_order_relaxed) != Status::kStatusStopped) {
+  if (mStatus.load(std::memory_order_relaxed) != State::Stopped) {
     stop();
   }
   onReset();
 }
 
 void AudioEngine::onReset() {
-  mStatus.store(Status::kStatusStopped, std::memory_order_relaxed);
+  setState(State::Stopped);
   mManualRenderingSampleTime = 0;
 }
 
 void AudioEngine::stop() {
-  if (mStatus.load(std::memory_order_relaxed) == Status::kStatusStopped) {
+  if (mStatus.load(std::memory_order_relaxed) == State::Stopped) {
     MINILOG_DEBUG("The AudioEngine is already stopped");
     return;
   }
   onStop();
 }
 
-void AudioEngine::onStop() {
-  mStatus.store(Status::kStatusStopped);
+void AudioEngine::onStop() { setState(State::Stopped); }
+
+std::optional<Error> AudioEngine::recover() {
+  stop();
+  prepare();
+  return start();
+}
+
+void AudioEngine::setState(const State state) {
+  const State oldState = mStatus.exchange(state, std::memory_order_acq_rel);
+  if (oldState == state) {
+    return;
+  }
+
+  std::vector<std::shared_ptr<Listener>> listeners;
+  {
+    const std::lock_guard<std::mutex> guard(mListenerLock);
+    listeners = mListeners;
+  }
+  for (const auto& listener: listeners) {
+    if (listener) {
+      listener->onEngineStateChanged(oldState, state);
+    }
+  }
+}
+
+void AudioEngine::notifyError(const Error& error) {
+  std::vector<std::shared_ptr<Listener>> listeners;
+  {
+    const std::lock_guard<std::mutex> guard(mListenerLock);
+    listeners = mListeners;
+  }
+  for (const auto& listener: listeners) {
+    if (listener) {
+      listener->onEngineError(error);
+    }
+  }
+}
+
+void AudioEngine::notifyConfigurationChange() {
+  std::vector<std::shared_ptr<Listener>> listeners;
+  {
+    const std::lock_guard<std::mutex> guard(mListenerLock);
+    listeners = mListeners;
+  }
+  for (const auto& listener: listeners) {
+    if (listener) {
+      listener->onEngineConfigurationChange();
+    }
+  }
+}
+
+void AudioEngine::addListener(const std::shared_ptr<Listener>& listener) {
+  if (!listener) {
+    return;
+  }
+  const std::lock_guard<std::mutex> guard(mListenerLock);
+  for (const auto& existing: mListeners) {
+    if (existing == listener) {
+      return;
+    }
+  }
+  mListeners.push_back(listener);
+}
+
+void AudioEngine::removeListener(const std::shared_ptr<Listener>& listener) {
+  const std::lock_guard<std::mutex> guard(mListenerLock);
+  mListeners.erase(std::remove(mListeners.begin(), mListeners.end(), listener), mListeners.end());
 }
 
 const std::shared_ptr<AudioInputNode>& AudioEngine::inputNode() {

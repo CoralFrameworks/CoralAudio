@@ -64,6 +64,21 @@ AudioStreamBuilder::setFormat(const AudioSampleFormat format) {
   return *this;
 }
 
+AudioStreamBuilder& AudioStreamBuilder::setContentType(const ContentType contentType) {
+  mContentType = contentType;
+  return *this;
+}
+
+AudioStreamBuilder& AudioStreamBuilder::setInputPreset(const InputPreset inputPreset) {
+  mInputPreset = inputPreset;
+  return *this;
+}
+
+AudioStreamBuilder& AudioStreamBuilder::setDeviceId(const int32_t deviceId) {
+  mDeviceId = deviceId;
+  return *this;
+}
+
 AudioStreamBuilder&
 AudioStreamBuilder::setFramesPerDataCallback(const uint32_t framesPerCallback) {
   mFramesPerCallback = framesPerCallback;

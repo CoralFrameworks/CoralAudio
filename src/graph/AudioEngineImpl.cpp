@@ -285,6 +285,7 @@ AudioEngine::ManualRenderingStatus AudioEngineImpl::renderOffline(const AudioFra
 }
 
 void AudioEngineImpl::onPrepare() {
+  mStreamErrorHandled.store(false, std::memory_order_release);
   const auto manualRendering = isInManualRenderingMode();
   if (manualRendering) {
     // Manual rendering always routes the graph through the singleton I/O nodes.
@@ -342,6 +343,7 @@ void AudioEngineImpl::onPrepare() {
 }
 
 std::optional<Error> AudioEngineImpl::onStart() {
+  mStreamErrorHandled.store(false, std::memory_order_release);
   if (isRunning()) {
     MINILOG_DEBUG("The AudioEngine is already running");
     return std::nullopt;
@@ -408,18 +410,40 @@ void AudioEngineImpl::onPause() {
   AudioEngine::onPause();
 }
 
-void AudioEngineImpl::onStop() {
-  // Stops capturing or rendering audio.
-  if (mInputNode) {
+void AudioEngineImpl::stopStreamsAndThreads(const bool stopInput, const bool stopOutput) {
+  if (stopInput && mInputNode) {
     mInputNode->getImpl()->stop();
   }
-  if (mOutputNode) {
+  if (stopOutput && mOutputNode) {
     mOutputNode->getImpl()->stop();
   }
   stopIOThread();
   stopRenderThread();
   mRenderEpoch = 0;
+}
+
+void AudioEngineImpl::onStop() {
+  // Stops capturing or rendering audio.
+  stopStreamsAndThreads(true, true);
   AudioEngine::onStop();
+}
+
+void AudioEngineImpl::handleAudioStreamError(const Result error, const char* operation, const bool renderStream) {
+  if (mStreamErrorHandled.exchange(true, std::memory_order_acq_rel)) {
+    return;
+  }
+
+  const std::string message = std::string("Audio stream failed in ") + operation + ": " + convertToText(error);
+  MINILOG_ERROR("{}", message);
+
+  // The platform stream has already been closed by its error path. Stop only the other I/O stream
+  // and the engine threads; touching the closed stream again is unnecessary. The graph connections
+  // and player schedules stay intact for recover().
+  stopStreamsAndThreads(!renderStream, renderStream);
+
+  const State failedState = error == Result::ErrorDisconnected ? State::Interrupted : State::Failed;
+  setState(failedState);
+  notifyError(Error(ErrCode::kNotInit, message));
 }
 
 void AudioEngineImpl::onReset() {
@@ -484,7 +508,7 @@ void AudioEngineImpl::mayPrepareMixerNode() {
 }
 
 bool AudioEngineImpl::handleManualRenderingMode() {
-  if (mStatus.load(std::memory_order_relaxed) != Status::kStatusStopped) {
+  if (mStatus.load(std::memory_order_relaxed) != State::Stopped) {
     MINILOG_ERROR("Failed to enable manual rendering mode: the AudioEngine is not in a stopped state");
     return false;
   }

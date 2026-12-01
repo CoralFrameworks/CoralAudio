@@ -256,6 +256,19 @@ backend is `src/platform/darwin/AudioSessionDarwin.mm` (AVAudioSession); the And
 `src/platform/android/AudioSessionAndroid.cpp` plus the Java bridge in the Android demo. Other
 desktop platforms use the no-op backend in `src/platform/common/AudioSessionNull.cpp` for now.
 
+### Engine lifecycle
+
+`AudioEngine` exposes an explicit `State` (`Stopped`, `Prepared`, `Started`, `Paused`,
+`Interrupted`, `Failed`), an `AudioEngine::Listener` for state changes/errors, and `recover()`. The
+I/O nodes install an `AudioStreamErrorCallback`; a platform stream that closes moves the engine to
+`Interrupted` (disconnect) or `Failed` (other error), keeps the graph and player schedules, and
+notifies the listener. `recover()` stops, re-prepares and starts the engine, reopening only the
+platform streams.
+
+`AudioStreamBuilder` now exposes `setContentType()`, `setInputPreset()` and `setDeviceId()` alongside
+the format/rate/channel setters. Android forwards these to AAudio/OpenSL ES; the other backends use
+them where the platform has an equivalent and ignore the rest.
+
 ## Mobile demos
 
 The two demo projects verify the session layer on the platforms where the focus and route rules

@@ -59,6 +59,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace coral;
@@ -2597,6 +2598,82 @@ void testSinkNodeManualRendering() {
   AudioEngine::Destroy(engine);
 }
 
+class EngineStateListener final : public AudioEngine::Listener {
+  public:
+  void onEngineStateChanged(const AudioEngine::State oldState, const AudioEngine::State newState) override {
+    mTransitions.push_back({ oldState, newState });
+  }
+
+  void onEngineError(const Error& error) override {
+    mErrors++;
+    mLastError = error.failureReason;
+  }
+
+  [[nodiscard]] int errors() const { return mErrors; }
+
+  [[nodiscard]] size_t count() const { return mTransitions.size(); }
+
+  [[nodiscard]] std::pair<AudioEngine::State, AudioEngine::State> at(const size_t index) const {
+    return mTransitions.at(index);
+  }
+
+  private:
+  std::vector<std::pair<AudioEngine::State, AudioEngine::State>> mTransitions;
+  int mErrors = 0;
+  std::string mLastError;
+};
+
+/**
+ * The engine state machine and the recover path work without an audio device in manual rendering.
+ */
+void testEngineStateLifecycle() {
+  std::printf("engine state lifecycle\n");
+
+  const auto format = makeFloatFormat();
+  auto engine = AudioEngine::Create();
+  Error* error = nullptr;
+  check(engine->enableManualRenderingMode(AudioEngine::ManualRenderingMode::Offline, format, 1024, &error),
+          "the engine accepts offline manual rendering");
+  delete error;
+
+  auto listener = std::make_shared<EngineStateListener>();
+  engine->addListener(listener);
+
+  check(engine->state() == AudioEngine::State::Stopped, "a new engine is stopped");
+  check(!engine->start().has_value(), "the manual engine starts");
+  check(engine->state() == AudioEngine::State::Started, "start moves the engine to Started");
+  check(engine->isRunning(), "isRunning follows the state");
+
+  engine->pause();
+  check(engine->state() == AudioEngine::State::Paused, "pause moves the engine to Paused");
+
+  const bool recovered = !engine->recover().has_value();
+  check(recovered, "recover succeeds from Paused");
+  check(engine->state() == AudioEngine::State::Started, "recover leaves the engine Started");
+  check(listener->count() >= 5, "the listener saw the state transitions");
+
+  const auto last = listener->at(listener->count() - 1);
+  check(last.first == AudioEngine::State::Prepared && last.second == AudioEngine::State::Started,
+          "the last transition is Prepared -> Started");
+
+  // Simulate the callback of a platform stream error: the engine must stop, report the error and
+  // be recoverable without rebuilding the graph.
+  auto* impl = static_cast<AudioEngineImpl*>(engine.get());
+  impl->handleAudioStreamError(Result::ErrorDisconnected, "test stream", true);
+  check(engine->state() == AudioEngine::State::Interrupted, "a disconnect moves the engine to Interrupted");
+  check(!engine->isRunning(), "an interrupted engine is not running");
+  check(listener->errors() == 1, "the engine reported the stream error once");
+
+  check(!engine->recover().has_value(), "recover succeeds after an interruption");
+  check(engine->state() == AudioEngine::State::Started, "recover reopens the graph after an interruption");
+
+  engine->stop();
+  check(engine->state() == AudioEngine::State::Stopped, "stop moves the engine to Stopped");
+  engine->removeListener(listener);
+  engine->disableManualRenderingMode();
+  AudioEngine::Destroy(engine);
+}
+
 /**
  * The sink node only runs while an audio device renders the graph, so this test needs an
  * output endpoint and is skipped when the engine cannot start one.
@@ -2710,6 +2787,7 @@ int main(int, char**) {
   testInputNodeManualRendering();
   testSinkNodeManualRendering();
   testSinkNodeRendering();
+  testEngineStateLifecycle();
 
   std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
   return gFailures == 0 ? 0 : 1;

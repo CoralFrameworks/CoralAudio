@@ -46,6 +46,27 @@ private:
   AudioInputNodeImpl& mNode;
 };
 
+
+/**
+ * Reports a closed capture stream to the engine after the backend has closed it.
+ */
+class AudioGraphInputErrorCallback final : public AudioStreamErrorCallback {
+  public:
+  explicit AudioGraphInputErrorCallback(const std::weak_ptr<AudioEngineImpl>& engine) noexcept
+          : mEngine(engine) {}
+
+  bool onError(AudioStream* /* stream */, Result /* error */) override { return false; }
+
+  void onErrorAfterClose(AudioStream* /* stream */, const Result error) override {
+    if (const auto engine = mEngine.lock()) {
+      engine->handleAudioStreamError(error, "capture stream", false);
+    }
+  }
+
+  private:
+  std::weak_ptr<AudioEngineImpl> mEngine;
+};
+
 } // namespace anonymous
 
 AudioInputNodeImpl::AudioInputNodeImpl() {
@@ -139,13 +160,13 @@ void AudioInputNodeImpl::prepareBeforeRendering() {
   mAudioStream.reset();
 
   auto builder = AudioStreamBuilder();
-  const auto result =
-    builder.setDirection(Direction::Capture)
-           .setChannelCount(mAudioFormat->getChannelCount())
-           .setSampleRate(static_cast<uint64_t>(mAudioFormat->getSampleRate()))
-           .setFormat(mAudioFormat->getSampleFormat())
-           .setDataCallback(std::make_shared<AudioGraphInputNodeCallback>(*this))
-           .openStream(mAudioStream);
+  const auto result = builder.setDirection(Direction::Capture)
+                              .setChannelCount(mAudioFormat->getChannelCount())
+                              .setSampleRate(static_cast<uint64_t>(mAudioFormat->getSampleRate()))
+                              .setFormat(mAudioFormat->getSampleFormat())
+                              .setDataCallback(std::make_shared<AudioGraphInputNodeCallback>(*this))
+                              .setErrorCallback(std::make_shared<AudioGraphInputErrorCallback>(getEngine()))
+                              .openStream(mAudioStream);
   if (result != Result::OK || mAudioStream == nullptr) {
     mAudioStream.reset();
     MINILOG_ERROR("Failed to create audio stream: {}", convertToText(result));

@@ -130,6 +130,17 @@ public:
   }
 
   /**
+   * Returns what the stream plays. On Android this maps to the AudioAttributes content type; on
+   * iOS the AudioSession category carries the equivalent information.
+   */
+  [[nodiscard]] ContentType getContentType() const { return mContentType; }
+
+  /**
+   * Returns the platform device id, or kUnspecified. Only Android currently consumes it.
+   */
+  [[nodiscard]] int32_t getDeviceId() const { return mDeviceId; }
+
+  /**
    * Returns whether if can convert channel counts to achieve optimal results.
    */
   [[nodiscard]] bool isChannelConversionAllowed() const {
@@ -172,6 +183,12 @@ protected:
 
   //!< Stream input preset. For Android, only active on API 28+
   InputPreset mInputPreset = InputPreset::VoiceRecognition;
+
+  //!< What the stream plays. For Android, maps to AudioAttributes content type.
+  ContentType mContentType = ContentType::Music;
+
+  //!< Platform device id, or kUnspecified. Android consumes it through AAudio/OpenSL ES.
+  int32_t mDeviceId = kUnspecified;
 
   //!< Control whether can convert channel counts to achieve optimal results.
   bool mChannelConversionAllowed = false;

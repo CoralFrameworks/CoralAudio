@@ -118,6 +118,24 @@ public:
   AudioStreamBuilder& setFormat(AudioSampleFormat format);
 
   /**
+   * Sets what the stream plays, for platforms that use a content type to choose processing or
+   * audio focus attributes. The default is `ContentType::Music`.
+   */
+  AudioStreamBuilder& setContentType(ContentType contentType);
+
+  /**
+   * Sets the capture input preset. The default is `InputPreset::VoiceRecognition`; it only affects
+   * Android capture streams on API 28+.
+   */
+  AudioStreamBuilder& setInputPreset(InputPreset inputPreset);
+
+  /**
+   * Requests a platform device id. `kUnspecified` leaves the choice to the platform. Android
+   * consumes it through AAudio; the other backends currently ignore it and use the default route.
+   */
+  AudioStreamBuilder& setDeviceId(int32_t deviceId);
+
+  /**
    * Request a specific number of frames for the data callback.
    *
    * Default is kUnspecified. If the value is unspecified then

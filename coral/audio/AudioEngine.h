@@ -23,7 +23,9 @@
 #include <coral/audio/AudioIONode.h>
 #include <coral/audio/AudioMixerNode.h>
 
+#include <atomic>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -358,11 +360,66 @@ public:
   [[nodiscard]] const std::shared_ptr<AudioMixerNode>& mainMixerNode();
 
   /**
+   * The lifecycle state of the engine.
+   *
+   * `Interrupted` means the audio device or the platform session took the stream away and the
+   * graph has been stopped; the client can call `recover()` to reopen the streams. `Failed` is the
+   * same for an error that is not a plain disconnect. Neither state discards the graph
+   * connections or the player schedules.
+   */
+  enum class State : uint8_t {
+    Stopped = 0,
+    Prepared = 1,
+    Started = 2,
+    Paused = 3,
+    Interrupted = 4,
+    Failed = 5,
+  };
+
+  /**
+   * Receives engine lifecycle events.
+   *
+   * Callbacks run on an engine control thread, not on the audio render thread. A listener may be
+   * called from the thread that reported a device error, so it should not block.
+   */
+  class Listener {
+public:
+    virtual ~Listener() = default;
+
+    virtual void onEngineStateChanged(State /* oldState */, State /* newState */) {}
+
+    /**
+     * The audio device or platform session failed. The engine has already stopped its streams;
+     * the client decides whether to call `recover()`.
+     */
+    virtual void onEngineError(const Error& /* error */) {}
+
+    /** The device format or route changed; the graph may need a new prepare. */
+    virtual void onEngineConfigurationChange() {}
+  };
+
+  [[nodiscard]] State state() const { return mStatus.load(std::memory_order_acquire); }
+
+  /**
    * Returns the engine's running state.
    */
-  [[nodiscard]] bool isRunning() const {
-    return mStatus.load(std::memory_order_acquire) == Status::kStatusStarted;
-  }
+  [[nodiscard]] bool isRunning() const { return state() == State::Started; }
+
+  /**
+   * Adds a listener. The engine keeps a strong reference until `removeListener()` or destruction.
+   */
+  void addListener(const std::shared_ptr<Listener>& listener);
+
+  void removeListener(const std::shared_ptr<Listener>& listener);
+
+  /**
+   * Stops, re-prepares and starts the engine.
+   *
+   * @discussion
+   * This is the recovery path after an `Interrupted` or `Failed` state. It keeps the attached
+   * nodes, the connections and the player schedules; only the platform streams are reopened.
+   */
+  std::optional<Error> recover();
 
   //--------------------------------------------------------------------------------------------------------------------
   /**
@@ -589,18 +646,23 @@ protected:
 
   virtual std::vector<AudioNode*> topologicalOrder() const = 0;
 
+  /** Changes the state and notifies listeners. */
+  void setState(State state);
+
+  /** Sends `error` to every listener. */
+  void notifyError(const Error& error);
+
+  /** Sends a configuration-change notification to every listener. */
+  void notifyConfigurationChange();
+
   static std::string getName() {
     return "AudioEngine";
   }
 
-  enum class Status : uint8_t {
-    kStatusPrepared,
-    kStatusStarted,
-    kStatusPaused,
-    kStatusStopped
-  };
+  std::atomic<State> mStatus{ State::Stopped };
 
-  std::atomic<Status> mStatus{ Status::kStatusStopped };
+  mutable std::mutex mListenerLock;
+  std::vector<std::shared_ptr<Listener>> mListeners;
 
   //!< the attached nodes
   std::vector<std::shared_ptr<AudioNode>> mAttachedNodes;

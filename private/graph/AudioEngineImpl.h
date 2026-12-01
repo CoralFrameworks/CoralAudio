@@ -109,6 +109,15 @@ public:
   }
 
   /**
+   * Called by the I/O node error callbacks after a platform stream has been closed.
+   *
+   * @discussion Stops the engine without resetting the graph, moves it to Interrupted (for a
+   * disconnect) or Failed (for any other error), and notifies the listeners. The client calls
+   * recover() to reopen the streams.
+   */
+  void handleAudioStreamError(Result error, const char* operation, bool renderStream = true);
+
+  /**
    * Renders the input chains that end in a node without an output bus.
    *
    * @param epoch  the render pass. It is shared with the chain rendered around this call, so
@@ -198,6 +207,11 @@ private:
   /** Every node that feeds `root`, including `root` itself. */
   [[nodiscard]] std::unordered_set<AudioNode*> upstreamClosure(AudioNode* root) const;
 
+  /**
+   * Stops the selected I/O streams, the IO thread and the render thread, keeping the graph intact.
+   */
+  void stopStreamsAndThreads(bool stopInput, bool stopOutput);
+
   /** Starts the IO thread that delivers the tap blocks while rendering to a device. */
   void startIOThread();
 
@@ -238,6 +252,9 @@ private:
   std::unique_ptr<EventThread> mRenderThread;
   std::shared_ptr<EventHandler> mRenderHandler;
   std::atomic_bool mRenderLoopActive{ false };
+
+  //!< Set while an error from an I/O stream is being handled, so it is reported once.
+  std::atomic_bool mStreamErrorHandled{ false };
   //!< The host time the render thread's sample clock started at.
   TimePoint mRenderLoopStart;
 
