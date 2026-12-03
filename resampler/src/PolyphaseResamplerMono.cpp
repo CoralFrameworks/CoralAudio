@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <resampler/PolyphaseResamplerMono.h>
+#include <coral/resampler/PolyphaseResamplerMono.h>
 
 #include <cassert>
 

@@ -17,7 +17,7 @@
 #ifndef CORAL_AUDIO_FILE_FOR_READING_H
 #define CORAL_AUDIO_FILE_FOR_READING_H
 
-#include <codec/AudioFileReader.h>
+#include <coral/codec/AudioFileReader.h>
 
 #include "AudioFileBase.h"
 #include "SampleFormatConverter.h"

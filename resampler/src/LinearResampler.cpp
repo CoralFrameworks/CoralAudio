@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <resampler/LinearResampler.h>
+#include <coral/resampler/LinearResampler.h>
 
 #include <cstring>
 

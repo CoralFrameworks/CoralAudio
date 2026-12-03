@@ -16,7 +16,7 @@
 
 #include <coral/audio/AudioFifo.h>
 
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 
 namespace coral {
 

@@ -27,4 +27,4 @@ endif ()
 add_subdirectory("${CORALAUDIO_ROOT}" "${CMAKE_BINARY_DIR}/coral-audio")
 
 add_library(native-lib SHARED native-lib.cpp)
-target_link_libraries(native-lib PRIVATE audio audio-session log)
+target_link_libraries(native-lib PRIVATE audio log)

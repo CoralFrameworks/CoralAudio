@@ -17,7 +17,7 @@
 #ifndef CORAL_AUDIO_ANDROID_ENGINE_OPEN_SLES_H
 #define CORAL_AUDIO_ANDROID_ENGINE_OPEN_SLES_H
 
-#include <core/task/Mutex.h>
+#include <coral/core/task/Mutex.h>
 
 #include <atomic>
 

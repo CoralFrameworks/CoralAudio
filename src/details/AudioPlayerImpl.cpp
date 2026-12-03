@@ -21,12 +21,12 @@
 #include <coral/audio/AudioBuffer.h>
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/Resample.h>
-#include <core/time/SystemClock.h>
+#include <coral/core/time/SystemClock.h>
 
-#include <core/event/EventLooper.h>
+#include <coral/core/event/EventLooper.h>
 
-#include <media/PacketBuffer.h>
-#include <media/Utilities.h>
+#include <coral/media/PacketBuffer.h>
+#include <coral/media/Utilities.h>
 #include <minilog/log.h>
 
 #include <chrono>

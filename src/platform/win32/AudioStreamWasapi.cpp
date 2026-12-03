@@ -18,8 +18,8 @@
 
 #include <coral/audio/AudioUtils.h>
 
-#include <core/event/EventLooper.h>
-#include <media/Utilities.h>
+#include <coral/core/event/EventLooper.h>
+#include <coral/media/Utilities.h>
 #include <minilog/log.h>
 
 #include <algorithm>

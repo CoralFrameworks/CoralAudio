@@ -17,7 +17,7 @@
 #include <coral/audio/AudioFile.h>
 #include <coral/audio/AudioBuffer.h>
 
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 
 #include "details/AudioFileForReading.h"
 #include "details/AudioFileForWriting.h"

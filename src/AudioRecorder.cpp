@@ -16,10 +16,10 @@
 
 #include "details/AudioRecorderImpl.h"
 
-#include <core/time/SystemClock.h>
+#include <coral/core/time/SystemClock.h>
 
 #include <minilog/log.h>
-#include <utils/Path.h>
+#include <coral/utils/Path.h>
 
 #include <algorithm>
 #include <utility>

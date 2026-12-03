@@ -28,7 +28,7 @@
 
 #include <coral/audio/AudioConverter.h>
 
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 
 #include <algorithm>
 #include <cmath>

@@ -20,7 +20,7 @@
 #include <coral/audio/AudioBase.h>
 #include <coral/audio/AudioFormat.h>
 
-#include <media/Format.h>
+#include <coral/media/Format.h>
 
 #include <atomic>
 #include <cstdint>

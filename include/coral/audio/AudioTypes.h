@@ -19,9 +19,9 @@
 
 #include <coral/audio/AudioBase.h>
 
-#include <codec/Error.h>
-#include <media/Definitions.h>
-#include <media/Types.h>
+#include <coral/codec/Error.h>
+#include <coral/media/Definitions.h>
+#include <coral/media/Types.h>
 
 #include <cstdint>
 #include <vector>

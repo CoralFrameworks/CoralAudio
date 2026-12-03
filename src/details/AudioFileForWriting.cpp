@@ -19,9 +19,9 @@
 #include <coral/audio/AudioBuffer.h>
 #include <coral/audio/AudioUtils.h>
 
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 #include <minilog/log.h>
-#include <utils/Path.h>
+#include <coral/utils/Path.h>
 
 #include <utility>
 

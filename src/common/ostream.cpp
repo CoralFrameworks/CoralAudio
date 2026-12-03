@@ -17,7 +17,7 @@
 #include "private/audio/AudioStreamTypes.h"
 
 #include <coral/audio/AudioTypes.h>
-#include <media/Definitions.h>
+#include <coral/media/Definitions.h>
 
 using namespace coral;
 

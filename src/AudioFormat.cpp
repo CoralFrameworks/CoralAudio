@@ -15,7 +15,7 @@
  */
 
 #include <coral/audio/AudioFormat.h>
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 
 #include <sstream>
 #include <utility>

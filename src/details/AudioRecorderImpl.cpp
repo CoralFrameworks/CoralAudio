@@ -20,13 +20,13 @@
 #include "private/audio/AudioStreamTypes.h"
 
 #include <coral/audio/Resample.h>
-#include <core/time/SystemClock.h>
+#include <coral/core/time/SystemClock.h>
 
-#include <core/event/EventLooper.h>
+#include <coral/core/event/EventLooper.h>
 
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 #include <minilog/log.h>
-#include <utils/Path.h>
+#include <coral/utils/Path.h>
 
 #include <algorithm>
 #include <chrono>

@@ -20,8 +20,8 @@
 
 #include <coral/audio/Resample.h>
 
-#include <media/Types.h>
-#include <media/Utilities.h>
+#include <coral/media/Types.h>
+#include <coral/media/Utilities.h>
 #include <minilog/log.h>
 
 #include <algorithm>

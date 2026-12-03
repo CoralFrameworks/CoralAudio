@@ -21,8 +21,8 @@
 #include <coral/audio/AudioBuffer.h>
 #include <coral/audio/AudioFormat.h>
 
-#include <media/Configuration.h>
-#include <media/SampleBuffer.h>
+#include <coral/media/Configuration.h>
+#include <coral/media/SampleBuffer.h>
 
 #include <memory>
 #include <string>

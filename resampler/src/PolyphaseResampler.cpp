@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-#include <resampler/PolyphaseResampler.h>
-#include <resampler/IntegerRatio.h>
+#include <coral/resampler/PolyphaseResampler.h>
+#include <coral/resampler/IntegerRatio.h>
 
 #include <algorithm> // Do NOT delete. Needed for LLVM. See #1746
 #include <cassert>

@@ -21,8 +21,8 @@
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/AudioTypes.h>
 
-#include <codec/Error.h>
-#include <resampler/MultiChannelResampler.h>
+#include <coral/codec/Error.h>
+#include <coral/resampler/MultiChannelResampler.h>
 
 #include <functional>
 #include <memory>
