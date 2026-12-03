@@ -86,10 +86,10 @@ endfunction()
 # the same name, default and meaning in every Coral framework, and a top-level project sets it once.
 option(CORAL_BUILD_LIBRARY_SHARED "Build the CoralAudio library as a shared library" OFF)
 option(CORALAUDIO_BUILD_AUDIO "Build the CoralAudio graph and audio stream backends" ON)
+set(CORAL_AUDIO_LIBRARY_TYPE STATIC)
 if (CORAL_BUILD_LIBRARY_SHARED)
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-  # The target has no explicit type on purpose; this is what makes it a shared library.
-  set(BUILD_SHARED_LIBS ON)
+  set(CORAL_AUDIO_LIBRARY_TYPE SHARED)
   if (MSVC)
     # One heap: with the static CRT every module gets its own, and a string built in the library and
     # destroyed in the program trips the debug heap.
@@ -578,7 +578,7 @@ endif ()
 include_directories(${CORAL_AUDIO_PUBLIC_HDR_DIR})
 include_directories(src)
 
-add_library(${CORAL_AUDIO_TARGET} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
+add_library(${CORAL_AUDIO_TARGET} ${CORAL_AUDIO_LIBRARY_TYPE} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
 set_target_properties(${CORAL_AUDIO_TARGET} PROPERTIES OUTPUT_NAME coral-audio)
 add_library(coral-audio ALIAS ${CORAL_AUDIO_TARGET})
 
