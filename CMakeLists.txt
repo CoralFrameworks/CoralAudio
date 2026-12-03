@@ -37,21 +37,19 @@ function(coralaudio_apply_build_settings)
   if (MSVC)
     if (USE_STATIC_CRT)
       add_compile_options(
-              $<$<CONFIG:>:/MT>
-              $<$<CONFIG:Debug>:/MTd>
-              $<$<CONFIG:Release>:/MT>
+          $<$<CONFIG:>:/MT>
+          $<$<CONFIG:Debug>:/MTd>
+          $<$<CONFIG:Release>:/MT>
       )
     else ()
       add_compile_options(
-              $<$<CONFIG:>:/MD>
-              $<$<CONFIG:Debug>:/MDd>
-              $<$<CONFIG:Release>:/MD>
+          $<$<CONFIG:>:/MD>
+          $<$<CONFIG:Debug>:/MDd>
+          $<$<CONFIG:Release>:/MD>
       )
     endif ()
   endif ()
 
-  # Windows: generate the .def that makes a DLL import library. CL.EXE does not produce one from
-  # __declspec(dllexport) alone in every configuration.
   if (WIN32)
     set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON PARENT_SCOPE)
   endif ()
@@ -59,24 +57,28 @@ function(coralaudio_apply_build_settings)
   set(CMAKE_CXX_STANDARD 20 PARENT_SCOPE)
   set(CMAKE_CXX_STANDARD_REQUIRED ON PARENT_SCOPE)
 
+  # Accumulate every platform addition locally and publish CMAKE_CXX_FLAGS once. A variable set with
+  # PARENT_SCOPE is not updated in this scope, so reading CMAKE_CXX_FLAGS back after one of those calls
+  # silently discarded the flags that had just been added.
+  set(_coral_cxx_flags "${CMAKE_CXX_FLAGS}")
+
   if (MSVC)
-    # The project builds with C++20 (set above); keep the historical /W0 and the __cplusplus value
-    # that libraries such as nlohmann/json check.
-    set(CMAKE_CXX_FLAGS
-            "${CMAKE_CXX_FLAGS} /W0 /Zc:__cplusplus"
-            PARENT_SCOPE)
+    string(APPEND _coral_cxx_flags " /W0 /Zc:__cplusplus")
   else ()
-    set(CMAKE_CXX_FLAGS
-            "${CMAKE_CXX_FLAGS} -fstrict-aliasing -Wno-unknown-pragmas -Wno-unused-function -Wno-deprecated-declarations"
-            PARENT_SCOPE)
+    string(APPEND _coral_cxx_flags
+        " -fstrict-aliasing -Wno-unknown-pragmas -Wno-unused-function -Wno-deprecated-declarations")
     if (APPLE)
-      set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-nullability-extension" PARENT_SCOPE)
-      set(CMAKE_OBJCXX_FLAGS "${CMAKE_CXX_FLAGS}" PARENT_SCOPE)
+      string(APPEND _coral_cxx_flags " -Wno-nullability-extension")
     endif ()
   endif ()
 
   if (WIN32)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -D_USE_MATH_DEFINES=1" PARENT_SCOPE)
+    string(APPEND _coral_cxx_flags " -D_USE_MATH_DEFINES=1")
+  endif ()
+
+  set(CMAKE_CXX_FLAGS "${_coral_cxx_flags}" PARENT_SCOPE)
+  if (APPLE)
+    set(CMAKE_OBJCXX_FLAGS "${_coral_cxx_flags}" PARENT_SCOPE)
   endif ()
 endfunction()
 
@@ -85,7 +87,7 @@ endfunction()
 # have to be position independent as well; the setting is applied before they are added. The option has
 # the same name, default and meaning in every Coral framework, and a top-level project sets it once.
 option(CORAL_BUILD_LIBRARY_SHARED "Build the CoralAudio library as a shared library" OFF)
-option(CORALAUDIO_BUILD_AUDIO "Build the CoralAudio graph and audio stream backends" ON)
+
 set(CORAL_AUDIO_LIBRARY_TYPE STATIC)
 if (CORAL_BUILD_LIBRARY_SHARED)
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -293,10 +295,9 @@ install(DIRECTORY ${CORAL_AUDIO_PUBLIC_HDR_DIR}/coral DESTINATION include)
 # ==================================================================================================
 # The target is named `audio`, which is what the rest of Coral links; the artifact is named
 # `coral-audio` so the installed library is libcoral-audio.a or libcoral-audio.so.
-if (CORALAUDIO_BUILD_AUDIO)
 add_subdirectory(resampler)
 
-set(CORAL_AUDIO_TARGET audio)
+set(CORAL_AUDIO_TARGET coral-audio)
 
 set(PUBLIC_HDRS
     include/coral/audio/AudioBuffer.h
@@ -580,7 +581,6 @@ include_directories(src)
 
 add_library(${CORAL_AUDIO_TARGET} ${CORAL_AUDIO_LIBRARY_TYPE} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
 set_target_properties(${CORAL_AUDIO_TARGET} PROPERTIES OUTPUT_NAME coral-audio)
-add_library(coral-audio ALIAS ${CORAL_AUDIO_TARGET})
 
 target_include_directories(${CORAL_AUDIO_TARGET} PUBLIC ${CORAL_AUDIO_PUBLIC_HDR_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -653,7 +653,6 @@ if (CORAL_BUILD_TESTS)
 
   add_subdirectory(tests)
 endif ()
-endif () # CORALAUDIO_BUILD_AUDIO
 
 # ==================================================================================================
 # Examples
@@ -661,6 +660,6 @@ endif () # CORALAUDIO_BUILD_AUDIO
 # The demos are a separate project that can be configured on its own (`cmake -S examples ...`); they
 # are built as part of this repository only when it is the top-level project. An application that
 # adds CoralAudio as a submodule gets the libraries it links and no example executables.
-if (CORAL_AUDIO_TOP_LEVEL AND CORALAUDIO_BUILD_AUDIO)
+if (CORAL_AUDIO_TOP_LEVEL)
   add_subdirectory(examples)
 endif ()
