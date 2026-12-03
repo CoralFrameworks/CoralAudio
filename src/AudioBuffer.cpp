@@ -18,7 +18,7 @@
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/AudioUtils.h>
 
-#include <media/Types.h>
+#include <coral/media/Types.h>
 
 #include <algorithm>
 

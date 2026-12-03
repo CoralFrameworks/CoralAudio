@@ -26,7 +26,7 @@ extern "C" {
 #include <coral/audio/AudioUtils.h>
 
 #include <string>
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 
 #include <minilog/log.h>
 

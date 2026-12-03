@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <resampler/SincResamplerStereo.h>
+#include <coral/resampler/SincResamplerStereo.h>
 
 #include <algorithm> // Do NOT delete. Needed for LLVM. See #1746
 #include <cassert>

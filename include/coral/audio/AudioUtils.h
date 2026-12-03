@@ -19,7 +19,7 @@
 
 #include <coral/audio/AudioBuffer.h>
 
-#include <utils/compiler.h>
+#include <coral/utils/compiler.h>
 
 #include <cmath>
 #include <memory>

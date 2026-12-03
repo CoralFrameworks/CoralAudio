@@ -44,7 +44,7 @@
 #include <coral/audio/AudioUnitReverb.h>
 #include <coral/audio/AudioUnitTimePitch.h>
 #include <coral/audio/AudioUnitVarispeed.h>
-#include <core/time/SystemClock.h>
+#include <coral/core/time/SystemClock.h>
 
 #include "private/graph/AudioEngineImpl.h"
 #include "private/graph/AudioNodeImpl.h"

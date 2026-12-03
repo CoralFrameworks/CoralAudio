@@ -1,16 +1,19 @@
+# The suites are white-box: they include the private headers beside the sources.
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR}/../include)
+
 # ==================================================================================================
 # Tests
 #
 # Each test is a standalone executable named tests_<Thing>, registered with CTest.
 # ==================================================================================================
 add_executable(tests_AudioSession tests_AudioSession.cpp)
-target_link_libraries(tests_AudioSession PRIVATE audio-session)
+target_link_libraries(tests_AudioSession PRIVATE audio)
 
 add_executable(tests_AudioConverter tests_AudioConverter.cpp)
 target_link_libraries(tests_AudioConverter PRIVATE audio)
 
 add_executable(test_AudioThreadPriority test_AudioThreadPriority.cpp)
-target_link_libraries(test_AudioThreadPriority PRIVATE audio utils)
+target_link_libraries(test_AudioThreadPriority PRIVATE audio coral-core)
 
 # The graph tests render in the manual rendering modes, so they need no audio endpoint
 # and can run anywhere. They include the private graph headers, which this directory

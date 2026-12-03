@@ -34,7 +34,7 @@
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/AudioPlayer.h>
 #include <coral/audio/AudioRecorder.h>
-#include <core/time/SystemClock.h>
+#include <coral/core/time/SystemClock.h>
 
 #include <atomic>
 #include <chrono>

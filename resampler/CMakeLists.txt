@@ -1,19 +1,19 @@
 cmake_minimum_required(VERSION 3.19)
 set(TARGET resampler)
-set(PUBLIC_HDR_DIR include)
+set(PUBLIC_HDR_DIR ${CORAL_AUDIO_PUBLIC_HDR_DIR})
 
 set(PUBLIC_HDRS
-    include/resampler/HyperbolicCosineWindow.h
-    include/resampler/IntegerRatio.h
-    include/resampler/KaiserWindow.h
-    include/resampler/LinearResampler.h
-    include/resampler/MultiChannelResampler.h
-    include/resampler/PolyphaseResampler.h
-    include/resampler/PolyphaseResamplerMono.h
-    include/resampler/PolyphaseResamplerStereo.h
-    include/resampler/ResamplerDefinitions.h
-    include/resampler/SincResampler.h
-    include/resampler/SincResamplerStereo.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/HyperbolicCosineWindow.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/IntegerRatio.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/KaiserWindow.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/LinearResampler.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/MultiChannelResampler.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/PolyphaseResampler.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/PolyphaseResamplerMono.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/PolyphaseResamplerStereo.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/ResamplerDefinitions.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/SincResampler.h
+    ${PUBLIC_HDR_DIR}/coral/resampler/SincResamplerStereo.h
 )
 
 set(SRCS
@@ -34,7 +34,7 @@ set(SRCS
 include_directories(${PUBLIC_HDR_DIR})
 
 # we're building a library
-add_library(${TARGET} STATIC ${PUBLIC_HDRS} ${SRCS})
+add_library(${TARGET} OBJECT ${PUBLIC_HDRS} ${SRCS})
 
 # specify where the public headers of this library are
 target_include_directories(${TARGET} PUBLIC ${PUBLIC_HDR_DIR})
@@ -46,5 +46,5 @@ target_include_directories(${TARGET} PUBLIC ${PUBLIC_HDR_DIR})
 # ==================================================================================================
 # Installation
 # ==================================================================================================
-install(TARGETS ${TARGET} ARCHIVE DESTINATION lib)
-install(DIRECTORY ${PUBLIC_HDR_DIR}/${TARGET} DESTINATION include)
+
+# The resampler is merged into `coral-audio`; its headers are internal.

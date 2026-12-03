@@ -17,7 +17,7 @@
 #ifndef CORAL_AUDIO_FILE_FOR_WRITING_H
 #define CORAL_AUDIO_FILE_FOR_WRITING_H
 
-#include <codec/AudioFileWriter.h>
+#include <coral/codec/AudioFileWriter.h>
 
 #include "AudioFileBase.h"
 #include "SampleFormatConverter.h"

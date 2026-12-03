@@ -17,7 +17,7 @@
 #include <coral/audio/AudioPlayerNode.h>
 
 #include <coral/audio/AudioBuffer.h>
-#include <core/time/SystemClock.h>
+#include <coral/core/time/SystemClock.h>
 
 #include "private/graph/AudioMixingUtils.h"
 #include "private/graph/AudioPlayerNodeImpl.h"

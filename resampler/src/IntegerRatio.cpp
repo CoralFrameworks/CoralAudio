@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <resampler/IntegerRatio.h>
+#include <coral/resampler/IntegerRatio.h>
 
 namespace coral {
 

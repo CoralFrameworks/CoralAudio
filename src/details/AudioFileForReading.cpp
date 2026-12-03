@@ -20,9 +20,9 @@
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/AudioUtils.h>
 
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 #include <minilog/log.h>
-#include <utils/Path.h>
+#include <coral/utils/Path.h>
 
 #if defined(CORAL_SUPPORTS_FFMPEG)
 #include <ffcodec/FfmpegAudioFileReader.h>

@@ -23,10 +23,10 @@
 #include <coral/audio/AudioFile.h>
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/Resample.h>
-#include <core/task/CountDownLatch.h>
+#include <coral/core/task/CountDownLatch.h>
 
-#include <core/event/EventHandler.h>
-#include <core/event/EventThread.h>
+#include <coral/core/event/EventHandler.h>
+#include <coral/core/event/EventThread.h>
 
 #include "private/audio/AudioStream.h"
 #include "private/common/AudioRingBuffer.h"

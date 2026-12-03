@@ -24,8 +24,8 @@
 #include <coral/audio/AudioPlayerNode.h>
 #include <coral/audio/AudioTime.h>
 
-#include <core/event/EventHandler.h>
-#include <core/event/EventThread.h>
+#include <coral/core/event/EventHandler.h>
+#include <coral/core/event/EventThread.h>
 
 #include <atomic>
 #include <chrono>

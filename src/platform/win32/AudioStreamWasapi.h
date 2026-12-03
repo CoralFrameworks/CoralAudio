@@ -41,8 +41,8 @@
 #include "private/common/AudioRingBuffer.h"
 #include "private/common/AudioThreadPriority.h"
 
-#include <core/event/EventHandler.h>
-#include <core/event/EventThread.h>
+#include <coral/core/event/EventHandler.h>
+#include <coral/core/event/EventThread.h>
 
 #include <atomic>
 #include <condition_variable>

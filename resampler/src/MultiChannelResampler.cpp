@@ -14,15 +14,15 @@
  * limitations under the License.
  */
 
-#include <resampler/MultiChannelResampler.h>
+#include <coral/resampler/MultiChannelResampler.h>
 
-#include <resampler/IntegerRatio.h>
-#include <resampler/LinearResampler.h>
-#include <resampler/PolyphaseResampler.h>
-#include <resampler/PolyphaseResamplerMono.h>
-#include <resampler/PolyphaseResamplerStereo.h>
-#include <resampler/SincResampler.h>
-#include <resampler/SincResamplerStereo.h>
+#include <coral/resampler/IntegerRatio.h>
+#include <coral/resampler/LinearResampler.h>
+#include <coral/resampler/PolyphaseResampler.h>
+#include <coral/resampler/PolyphaseResamplerMono.h>
+#include <coral/resampler/PolyphaseResamplerStereo.h>
+#include <coral/resampler/SincResampler.h>
+#include <coral/resampler/SincResamplerStereo.h>
 
 namespace coral {
 

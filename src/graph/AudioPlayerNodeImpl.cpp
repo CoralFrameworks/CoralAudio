@@ -21,7 +21,7 @@
 
 #include <coral/audio/AudioFile.h>
 #include <coral/audio/AudioUtils.h>
-#include <core/event/EventLooper.h>
+#include <coral/core/event/EventLooper.h>
 
 #include <minilog/log.h>
 

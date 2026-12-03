@@ -19,7 +19,7 @@
 
 #include "FlowGraphNode.h"
 
-#include <resampler/MultiChannelResampler.h>
+#include <coral/resampler/MultiChannelResampler.h>
 
 namespace coral {
 

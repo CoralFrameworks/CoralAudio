@@ -18,7 +18,7 @@
 
 #include "details/AudioOutputSinkImpl.h"
 
-#include <media/Utilities.h>
+#include <coral/media/Utilities.h>
 
 namespace coral {
 

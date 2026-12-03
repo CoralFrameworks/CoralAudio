@@ -80,16 +80,29 @@ function(coralaudio_apply_build_settings)
   endif ()
 endfunction()
 
-coralaudio_apply_build_settings()
-
 # `audio` is one target; this switch decides whether it is libcoral-audio.a or libcoral-audio.so
-# (coral-audio.dll on Windows). A shared CoralAudio links the framework's static dependencies, so
-# they have to be position independent as well; the setting is applied before they are added.
-option(BUILD_SHARED_LIBS "Build the CoralAudio library as a shared library" OFF)
+# (coral-audio.dll on Windows). A shared CoralAudio links the framework's static dependencies, so they
+# have to be position independent as well; the setting is applied before they are added. The option has
+# the same name, default and meaning in every Coral framework, and a top-level project sets it once.
+option(CORAL_BUILD_LIBRARY_SHARED "Build the CoralAudio library as a shared library" OFF)
 option(CORALAUDIO_BUILD_AUDIO "Build the CoralAudio graph and audio stream backends" ON)
-if (BUILD_SHARED_LIBS)
+set(CORAL_AUDIO_LIBRARY_TYPE STATIC)
+if (CORAL_BUILD_LIBRARY_SHARED)
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  set(CORAL_AUDIO_LIBRARY_TYPE SHARED)
+  if (MSVC)
+    # One heap: with the static CRT every module gets its own, and a string built in the library and
+    # destroyed in the program trips the debug heap.
+    set(USE_STATIC_CRT OFF CACHE BOOL "Link against the static runtime libraries." FORCE)
+    message(STATUS "CoralAudio: shared build; using the dynamic CRT (USE_STATIC_CRT forced OFF)")
+  endif ()
+  # The library lands in `lib`, the programs that link it in `bin`.
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+  set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 endif ()
+
+coralaudio_apply_build_settings()
 
 # Indicates whether CoralAudio is standalone project.
 if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -184,7 +197,7 @@ endif ()
 # ==================================================================================================
 # Dependencies
 # ==================================================================================================
-if (NOT TARGET utils)
+if (NOT TARGET coral-core AND NOT TARGET utils)
   if (DEFINED CORAL_CORE_DIR AND EXISTS "${CORAL_CORE_DIR}/CMakeLists.txt")
     add_subdirectory("${CORAL_CORE_DIR}" "${CMAKE_BINARY_DIR}/coral-core")
   elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../CoralCore/CMakeLists.txt")
@@ -198,7 +211,7 @@ if (NOT TARGET utils)
   endif ()
 endif ()
 
-if (NOT TARGET codec OR NOT TARGET utils)
+if ((NOT TARGET coral-media AND NOT TARGET codec) OR (NOT TARGET coral-core AND NOT TARGET utils))
   if (DEFINED CORAL_MEDIA_DIR AND EXISTS "${CORAL_MEDIA_DIR}/CMakeLists.txt")
     add_subdirectory("${CORAL_MEDIA_DIR}" "${CMAKE_BINARY_DIR}/coral-media")
   elseif (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../CoralMedia/CMakeLists.txt")
@@ -221,12 +234,12 @@ endif ()
 # ==================================================================================================
 # The session layer is independent of the graph, so the mobile demos can build it without the
 # platform stream backends of the audio library. It is also linked into `audio` below.
-set(CORAL_AUDIO_PUBLIC_HDR_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+set(CORAL_AUDIO_PUBLIC_HDR_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
 set(CORAL_AUDIO_SESSION_TARGET audio-session)
 set(CORAL_AUDIO_SESSION_SRCS
     src/AudioSession.cpp
     private/audio/AudioSessionBackend.h
-    coral/audio/AudioSession.h
+    include/coral/audio/AudioSession.h
 )
 
 if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
@@ -241,8 +254,8 @@ else ()
   list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/common/AudioSessionNull.cpp)
 endif ()
 
-add_library(${CORAL_AUDIO_SESSION_TARGET} STATIC ${CORAL_AUDIO_SESSION_SRCS})
-target_include_directories(${CORAL_AUDIO_SESSION_TARGET} PUBLIC ${CORAL_AUDIO_PUBLIC_HDR_DIR})
+add_library(${CORAL_AUDIO_SESSION_TARGET} OBJECT ${CORAL_AUDIO_SESSION_SRCS})
+target_include_directories(${CORAL_AUDIO_SESSION_TARGET} PUBLIC ${CORAL_AUDIO_PUBLIC_HDR_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # AudioSession uses only public type declarations from codec/ and media/; the libraries themselves
 # are not linked, so a mobile demo that only needs the session does not pull in the extractor and
 # codecs. Their include directories are still part of the public header closure.
@@ -273,10 +286,7 @@ endif ()
 
 # The public headers are included as <coral/audio/...>, so `coral/` is what goes under include/.
 install(DIRECTORY ${CORAL_AUDIO_PUBLIC_HDR_DIR}/coral DESTINATION include)
-install(TARGETS ${CORAL_AUDIO_SESSION_TARGET}
-    ARCHIVE DESTINATION lib
-    LIBRARY DESTINATION lib
-    RUNTIME DESTINATION bin)
+# The session objects are merged into `coral-audio`; there is no archive of their own to install.
 
 # ==================================================================================================
 # CoralAudio library
@@ -289,39 +299,39 @@ add_subdirectory(resampler)
 set(CORAL_AUDIO_TARGET audio)
 
 set(PUBLIC_HDRS
-    coral/audio/AudioBuffer.h
-    coral/audio/AudioChannelLayout.h
-    coral/audio/AudioConnectionPoint.h
-    coral/audio/AudioConverter.h
-    coral/audio/AudioEngine.h
-    coral/audio/AudioFifo.h
-    coral/audio/AudioFile.h
-    coral/audio/AudioFormat.h
-    coral/audio/AudioIONode.h
-    coral/audio/AudioMixerNode.h
-    coral/audio/AudioMixing.h
-    coral/audio/AudioNode.h
-    coral/audio/AudioOutputSink.h
-    coral/audio/AudioPlaybackCoordinator.h
-    coral/audio/AudioPlayer.h
-    coral/audio/AudioPlayerNode.h
-    coral/audio/AudioRecorder.h
-    coral/audio/AudioSinkNode.h
-    coral/audio/AudioSourceNode.h
-    coral/audio/AudioTime.h
-    coral/audio/AudioTypes.h
-    coral/audio/AudioUnit.h
-    coral/audio/AudioUnitDelay.h
-    coral/audio/AudioUnitDistortion.h
-    coral/audio/AudioUnitEffect.h
-    coral/audio/AudioUnitEqualizer.h
-    coral/audio/AudioUnitReverb.h
-    coral/audio/AudioUnitTimeEffect.h
-    coral/audio/AudioUnitTimePitch.h
-    coral/audio/AudioUnitVarispeed.h
-    coral/audio/AudioUtils.h
-    coral/audio/OpResult.h
-    coral/audio/Resample.h
+    include/coral/audio/AudioBuffer.h
+    include/coral/audio/AudioChannelLayout.h
+    include/coral/audio/AudioConnectionPoint.h
+    include/coral/audio/AudioConverter.h
+    include/coral/audio/AudioEngine.h
+    include/coral/audio/AudioFifo.h
+    include/coral/audio/AudioFile.h
+    include/coral/audio/AudioFormat.h
+    include/coral/audio/AudioIONode.h
+    include/coral/audio/AudioMixerNode.h
+    include/coral/audio/AudioMixing.h
+    include/coral/audio/AudioNode.h
+    include/coral/audio/AudioOutputSink.h
+    include/coral/audio/AudioPlaybackCoordinator.h
+    include/coral/audio/AudioPlayer.h
+    include/coral/audio/AudioPlayerNode.h
+    include/coral/audio/AudioRecorder.h
+    include/coral/audio/AudioSinkNode.h
+    include/coral/audio/AudioSourceNode.h
+    include/coral/audio/AudioTime.h
+    include/coral/audio/AudioTypes.h
+    include/coral/audio/AudioUnit.h
+    include/coral/audio/AudioUnitDelay.h
+    include/coral/audio/AudioUnitDistortion.h
+    include/coral/audio/AudioUnitEffect.h
+    include/coral/audio/AudioUnitEqualizer.h
+    include/coral/audio/AudioUnitReverb.h
+    include/coral/audio/AudioUnitTimeEffect.h
+    include/coral/audio/AudioUnitTimePitch.h
+    include/coral/audio/AudioUnitVarispeed.h
+    include/coral/audio/AudioUtils.h
+    include/coral/audio/OpResult.h
+    include/coral/audio/Resample.h
 )
 
 set(SRCS
@@ -568,21 +578,22 @@ endif ()
 include_directories(${CORAL_AUDIO_PUBLIC_HDR_DIR})
 include_directories(src)
 
-add_library(${CORAL_AUDIO_TARGET} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
+add_library(${CORAL_AUDIO_TARGET} ${CORAL_AUDIO_LIBRARY_TYPE} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
 set_target_properties(${CORAL_AUDIO_TARGET} PROPERTIES OUTPUT_NAME coral-audio)
+add_library(coral-audio ALIAS ${CORAL_AUDIO_TARGET})
 
-target_include_directories(${CORAL_AUDIO_TARGET} PUBLIC ${CORAL_AUDIO_PUBLIC_HDR_DIR})
+target_include_directories(${CORAL_AUDIO_TARGET} PUBLIC ${CORAL_AUDIO_PUBLIC_HDR_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 # ==================================================================================================
 # Dependencies
 # ==================================================================================================
-target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC codec)
-target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC core)
-target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC event)
+target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC coral-media)
+target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC coral-core)
+# (the event loop is part of coral-core)
 target_link_libraries(${CORAL_AUDIO_TARGET} PRIVATE minilog)
-target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC resampler)
+target_link_libraries(${CORAL_AUDIO_TARGET} PRIVATE $<BUILD_INTERFACE:resampler>)
 target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC sonic)
-target_link_libraries(${CORAL_AUDIO_TARGET} PUBLIC ${CORAL_AUDIO_SESSION_TARGET})
+target_link_libraries(${CORAL_AUDIO_TARGET} PRIVATE $<BUILD_INTERFACE:${CORAL_AUDIO_SESSION_TARGET}>)
 
 if (ANDROID)
   target_link_libraries(${CORAL_AUDIO_TARGET} PRIVATE OpenSLES)
@@ -636,6 +647,8 @@ if (CORAL_BUILD_TESTS)
       tests/gtest_AudioRingBuffer.cpp
   )
   target_link_libraries(gtest_${CORAL_AUDIO_TARGET} PRIVATE ${CORAL_AUDIO_TARGET} gtest)
+  # The suite is white-box: it includes the private headers that live beside the sources.
+  target_include_directories(gtest_${CORAL_AUDIO_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
   set_target_properties(gtest_${CORAL_AUDIO_TARGET} PROPERTIES FOLDER Tests)
 
   add_subdirectory(tests)

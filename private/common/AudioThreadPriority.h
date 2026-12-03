@@ -17,7 +17,7 @@
 #ifndef CORAL_THREAD_AUDIO_THREAD_PRIORITY_H
 #define CORAL_THREAD_AUDIO_THREAD_PRIORITY_H
 
-#include <utils/compiler.h>
+#include <coral/utils/compiler.h>
 
 #include <algorithm>
 #include <cstddef>

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include <resampler/PolyphaseResamplerStereo.h>
+#include <coral/resampler/PolyphaseResamplerStereo.h>
 
 #include <cassert>
 

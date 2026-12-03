@@ -16,9 +16,9 @@
 
 #include "details/AudioPlayerImpl.h"
 
-#include <core/time/SystemClock.h>
+#include <coral/core/time/SystemClock.h>
 
-#include <utils/Path.h>
+#include <coral/utils/Path.h>
 
 using namespace utils;
 
