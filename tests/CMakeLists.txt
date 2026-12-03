@@ -42,6 +42,13 @@ if (WIN32)
   add_executable(tests_AudioStreamWasapi tests_AudioStreamWasapi.cpp)
   target_link_libraries(tests_AudioStreamWasapi PRIVATE audio)
   add_test(NAME tests_AudioStreamWasapi COMMAND tests_AudioStreamWasapi)
+
+  # The WASAPI session backend: the mapping and lifecycle sections run everywhere; the
+  # default-endpoint, coordinator and exclusive-mode sections are opt-in through environment
+  # variables. The coordinator section drives the real engine, so the target links `audio`.
+  add_executable(tests_AudioSessionWin32 tests_AudioSessionWin32.cpp)
+  target_link_libraries(tests_AudioSessionWin32 PRIVATE audio)
+  add_test(NAME tests_AudioSessionWin32 COMMAND tests_AudioSessionWin32)
 endif ()
 
 # The ALSA stream is the Linux implementation. A machine without a PCM skips the

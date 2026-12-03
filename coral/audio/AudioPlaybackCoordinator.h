@@ -43,6 +43,7 @@ namespace coral {
  * - transient-can-duck: lower the mixer volume and keep playing;
  * - permanent interruption: stop playback and do not resume;
  * - old route unavailable: pause and require the application to resume;
+ * - default device changed: reopen the engine on the new default endpoint (Windows);
  * - session disconnect / media services reset: fail and leave rebuilding to the application.
  */
 class AudioPlaybackCoordinator final : public std::enable_shared_from_this<AudioPlaybackCoordinator> {
@@ -65,6 +66,14 @@ class AudioPlaybackCoordinator final : public std::enable_shared_from_this<Audio
     float duckVolume = 0.2F;
     /** Pause when the active output route disappears. */
     bool pauseOnRouteLoss = true;
+    /**
+     * Reopen the engine on the new default endpoint when the session reports
+     * `AudioRouteChangeReason::DefaultDeviceChanged`.
+     *
+     * Only platforms that do not migrate existing streams by themselves report that reason
+     * (Windows); the setting is inert on iOS and Android.
+     */
+    bool reopenOnDefaultDeviceChange = true;
     /** Deactivate the AudioSession when the application calls stop(). */
     bool deactivateSessionOnStop = true;
   };
@@ -128,6 +137,7 @@ public:
   bool ensureStartedLocked(Error** outError);
   void pauseLocked();
   void stopLocked();
+  void reopenLocked();
 
   void reportFailure(const Error& error, Error** outError);
   void setState(State state);
@@ -149,6 +159,8 @@ public:
   Configuration mConfiguration;
   std::atomic<State> mState{ State::Stopped };
   bool mResumeAfterInterruption = false;
+  /** A default-device change arrived while the coordinator was not playing. */
+  bool mReopenPending = false;
   bool mDucked = false;
   float mSavedVolume = 1.0F;
 };

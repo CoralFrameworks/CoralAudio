@@ -21,11 +21,14 @@
 #include <coral/audio/AudioPlayerNode.h>
 #include <coral/audio/AudioSession.h>
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
 #include <thread>
+#include <utility>
+#include <vector>
 
 using namespace coral;
 
@@ -84,10 +87,46 @@ class CoordinatorListener final : public AudioPlaybackCoordinator::Listener {
     mTransitions.emplace_back(oldState, newState);
   }
 
+  void onCoordinatorError(const Error& /* error */) override { ++mErrors; }
+
   [[nodiscard]] size_t count() const { return mTransitions.size(); }
+  [[nodiscard]] int errors() const { return mErrors.load(); }
 
   private:
   std::vector<std::pair<AudioPlaybackCoordinator::State, AudioPlaybackCoordinator::State>> mTransitions;
+  std::atomic<int> mErrors{ 0 };
+};
+
+/**
+ * Counts the prepare() the engine runs. recover() stops, prepares and starts, so a prepare while
+ * the coordinator stays Playing is the observable proof that the stream was reopened.
+ */
+class EngineProbe final : public AudioEngine::Listener {
+  public:
+  void onEngineStateChanged(AudioEngine::State /* oldState */, const AudioEngine::State newState) override {
+    if (newState == AudioEngine::State::Prepared) {
+      ++mPrepares;
+    }
+  }
+
+  [[nodiscard]] int prepares() const { return mPrepares.load(); }
+
+  private:
+  std::atomic<int> mPrepares{ 0 };
+};
+
+/** Counts the route changes the session reports, so a test can wait for the event to be handled. */
+class RouteProbe final : public AudioSessionListener {
+  public:
+  void onRouteChanged(AudioRouteChangeReason /* reason */, const AudioRoute& /* previousRoute */,
+          const AudioRoute& /* currentRoute */) override {
+    ++mRoutes;
+  }
+
+  [[nodiscard]] int routes() const { return mRoutes.load(); }
+
+  private:
+  std::atomic<int> mRoutes{ 0 };
 };
 
 void testPlaybackCoordinator() {
@@ -157,12 +196,67 @@ void testPlaybackCoordinator() {
   check(coordinator->play(), "play resumes after the route loss");
   check(coordinator->state() == AudioPlaybackCoordinator::State::Playing, "the coordinator is Playing again");
 
+  // Windows reports a default-endpoint change instead of moving the open stream. The coordinator
+  // has to reopen the engine, and the prepare() it runs is the observable proof.
+  const auto engineProbe = std::make_shared<EngineProbe>();
+  engine->addListener(engineProbe);
+  const int preparesBefore = engineProbe->prepares();
+  session->simulateRouteChange(AudioRouteChangeReason::DefaultDeviceChanged);
+  check(waitFor([&] { return engineProbe->prepares() > preparesBefore; }),
+          "a default device change reopens the engine");
+  check(coordinator->state() == AudioPlaybackCoordinator::State::Playing,
+          "the coordinator stays Playing after the reopen");
+  check(engine->isRunning(), "the engine runs after the reopen");
+  check(player->isPlaying(), "the player runs after the reopen");
+
+  // A default change that arrives while paused is remembered and applied by the next play().
+  auto routeProbe = std::make_shared<RouteProbe>();
+  session->addListener(routeProbe);
+  coordinator->pause();
+  check(coordinator->state() == AudioPlaybackCoordinator::State::Paused, "pause moves the coordinator to Paused");
+
+  const int preparesBeforePending = engineProbe->prepares();
+  const int routesBeforePending = routeProbe->routes();
+  session->simulateRouteChange(AudioRouteChangeReason::DefaultDeviceChanged);
+  check(waitFor([&] { return routeProbe->routes() > routesBeforePending; }),
+          "a paused session receives the default device change");
+  check(coordinator->state() == AudioPlaybackCoordinator::State::Paused,
+          "the default change does not resume a paused coordinator");
+
+  check(coordinator->play(), "play after a paused default change succeeds");
+  check(waitFor([&] { return engineProbe->prepares() > preparesBeforePending; }),
+          "play reopens the engine on the new default endpoint");
+  check(coordinator->state() == AudioPlaybackCoordinator::State::Playing,
+          "the coordinator is Playing after the pending reopen");
+  check(engine->isRunning(), "the engine runs after the pending reopen");
+
+  session->removeListener(routeProbe);
+
+  const int errorsBefore = listener->errors();
+  session->simulateSessionDisconnected();
+  check(waitFor([&] { return coordinator->state() == AudioPlaybackCoordinator::State::Failed; }),
+          "a session disconnect fails the coordinator");
+  check(!engine->isRunning(), "the engine is stopped after the disconnect");
+  check(listener->errors() > errorsBefore, "the disconnect is reported as an error");
+
+  playError = nullptr;
+  check(coordinator->play(&playError), "play recovers after a session disconnect");
+  delete playError;
+  check(coordinator->state() == AudioPlaybackCoordinator::State::Playing,
+          "the coordinator is Playing after the recovery");
+
+  session->simulateMediaServicesReset();
+  check(waitFor([&] { return coordinator->state() == AudioPlaybackCoordinator::State::Failed; }),
+          "a media-services reset fails the coordinator");
+  check(!engine->isRunning(), "the engine is stopped after the reset");
+
   coordinator->stop();
   check(coordinator->state() == AudioPlaybackCoordinator::State::Stopped, "stop moves the coordinator to Stopped");
   check(!engine->isRunning(), "stop stops the engine");
   check(listener->count() >= 6, "the coordinator listener saw the transitions");
 
   coordinator->removeListener(listener);
+  engine->removeListener(engineProbe);
   coordinator.reset();
   engine->stop();
   engine->disableManualRenderingMode();

@@ -243,6 +243,7 @@ and event source that AVFAudio expresses through `AVAudioSession` and Android th
 - category/usage and activation;
 - interruption began/ended (`Transient`, `TransientCanDuck`, `Permanent`);
 - output route changes and session disconnects;
+- default-endpoint changes on platforms that do not migrate streams themselves (Windows);
 - media-services reset;
 - a serialized listener dispatch; the platform notification is never forwarded to the audio render
   thread directly.
@@ -253,8 +254,64 @@ allow it. `AVAudioSession`'s `shouldResume` and Android's focus gain are hints, 
 
 The target `audio-session` builds independently of the graph and is linked into `audio`. The iOS
 backend is `src/platform/darwin/AudioSessionDarwin.mm` (AVAudioSession); the Android backend is
-`src/platform/android/AudioSessionAndroid.cpp` plus the Java bridge in the Android demo. Other
-desktop platforms use the no-op backend in `src/platform/common/AudioSessionNull.cpp` for now.
+`src/platform/android/AudioSessionAndroid.cpp` plus the Java bridge in the Android demo; the
+Windows backend is `src/platform/win32/AudioSessionWin32.cpp` (WASAPI session and endpoint
+notifications). macOS and Linux use the no-op backend in
+`src/platform/common/AudioSessionNull.cpp`: neither has a process-level focus API.
+
+### Windows
+
+Windows has no audio-focus request. Shared-mode applications mix, the system attenuates them for a
+communication stream, and an exclusive-mode client can take an endpoint away. The backend observes
+the notifications WASAPI exposes instead of requesting focus:
+
+- `IAudioSessionEvents::OnSessionDisconnected`: endpoint removal, format change, WTS
+  logoff/disconnect, audio-service shutdown and exclusive-mode override. Every reason invalidates
+  the streams of the session, so they map to `SessionDisconnected` (or `MediaServicesReset` for a
+  service shutdown): `AudioPlaybackCoordinator` stops and leaves rebuilding to the application, and
+  the next `play()` reopens on the current default endpoint.
+- `IMMNotificationClient`: a default-endpoint change is reported as
+  `AudioRouteChangeReason::DefaultDeviceChanged`, because Windows does not move an open stream to
+  the new endpoint. `AudioPlaybackCoordinator` reopens the engine when the reason arrives.
+- `IAudioVolumeDuckNotification` (opt-in): `AudioSessionConfiguration::customDucking` registers for
+  duck/unduck notifications and reports them as `TransientCanDuck`/ended. Registering disables the
+  system attenuation for the session, so the application has to attenuate itself;
+  `AudioPlaybackCoordinator` does it with the mixer volume. The default is to let Windows attenuate
+  and receive no ducking event.
+
+`AudioSession::currentRoute()` reports the friendly name, the headphone/headset form factor and a
+Bluetooth heuristic based on the endpoint's enumerator name, because Windows exposes no Bluetooth
+flag. All COM registrations happen on a dedicated MTA thread and `currentRoute()` reads the
+snapshot that thread publishes.
+
+The session observes the process's default session on the default endpoint. A stream opened in
+exclusive mode, or on a device selected with `AudioStreamBuilder::setDeviceId()` (which the WASAPI
+stream ignores), is outside that session; its failures are reported through the stream error
+callback and `AudioEngine` instead. A graceful audio-service stop arrives as a
+`MediaServicesReset` event; a crash cannot notify the session, so the engine's stream error is the
+only signal and the application should recreate the session before retrying.
+
+The Windows-only suite is `tests/tests_AudioSessionWin32.cpp`. Its mapping and lifecycle sections
+always run; the sections that change the machine's audio state are opt-in on a real machine (the
+default-endpoint sections need at least two active playback endpoints):
+
+```powershell
+# mapping, activation, currentRoute, customDucking registration (safe)
+<build-dir>\tests\Debug\tests_AudioSessionWin32.exe
+
+# switch the default endpoint and back; also drives the real coordinator
+$env:CORAL_TEST_WIN32_ROUTING = '1'; <build-dir>\tests\Debug\tests_AudioSessionWin32.exe
+
+# take the endpoint with an exclusive-mode client (audible interruption for other apps)
+$env:CORAL_TEST_WIN32_EXCLUSIVE = '1'; <build-dir>\tests\Debug\tests_AudioSessionWin32.exe
+```
+
+The automated suite only checks that the ducking observer registers and unregisters; a real
+duck/unduck pair needs a communication application. Verify it manually by enabling
+`AudioSessionConfiguration::customDucking`, starting a call in Teams or Discord, and watching the
+coordinator move to `Ducking` and back to `Playing`. Bluetooth endpoints expose the media and the
+hands-free device separately, so the notification may be tied to the communication endpoint rather
+than the media one; a wired endpoint is the more direct check.
 
 ### Engine lifecycle
 
@@ -279,6 +336,7 @@ that most applications would otherwise repeat:
 - transient-can-duck: lower the mixer volume and keep the graph running;
 - permanent interruption: pause and never auto-resume;
 - output route lost: pause and leave resuming to the application;
+- default device changed: reopen the engine on the new default endpoint (Windows);
 - session disconnect/media-services reset: fail, notify the application, and leave rebuilding to
   it.
 

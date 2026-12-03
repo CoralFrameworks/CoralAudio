@@ -60,6 +60,12 @@ enum class AudioRouteChangeReason : uint8_t {
   NewDeviceAvailable = 2,
   CategoryChange = 3,
   Override = 4,
+  /**
+   * The system default output endpoint changed and the platform did not move the existing
+   * streams to it. Windows reports this: the application has to reopen its stream on the new
+   * default endpoint. iOS and Android route the existing streams themselves and never report it.
+   */
+  DefaultDeviceChanged = 5,
 };
 
 /**
@@ -92,6 +98,16 @@ struct AudioSessionConfiguration {
    * it. On iOS this is AVAudioSessionCategoryOptionDuckOthers; Android ignores it.
    */
   bool duckOthers = false;
+  /**
+   * Handle the platform's communication ducking instead of letting the system attenuate.
+   *
+   * Windows only. When true, the session registers for the ducking notifications and the system
+   * stops applying its default attenuation, so the application has to react to
+   * `AudioInterruptionType::TransientCanDuck` itself; `AudioPlaybackCoordinator` lowers the mixer
+   * volume. When false, Windows attenuates the stream itself and no ducking event is reported.
+   * iOS and Android always report ducking and ignore this setting.
+   */
+  bool customDucking = false;
 };
 
 /**
@@ -145,7 +161,8 @@ class AudioSessionListener {
  * A process-wide audio policy and platform event source.
  *
  * This is the cross-platform counterpart of the parts of AVAudioSession and Android's
- * AudioFocusRequest that concern playback policy. It does not render audio and it does not start
+ * AudioFocusRequest that concern playback policy, and of the WASAPI session/endpoint
+ * notifications on Windows. It does not render audio and it does not start
  * or stop an AudioEngine: the application, or a playback coordinator on top of it, decides what to
  * do when an interruption or a route change is reported.
  *
@@ -166,6 +183,9 @@ class AudioSession {
   /**
    * Applies the category/usage and options to the platform.
    *
+   * On Windows the usage selects the endpoint direction (render or capture) at activation; a
+   * change made while the session is active takes effect on the next activation.
+   *
    * @param configuration the desired session policy
    * @param outError optional error description
    * @return true on success
@@ -174,6 +194,9 @@ class AudioSession {
 
   /**
    * Activates the session and, on platforms that have one, requests audio focus.
+   *
+   * Windows has no focus request: activation registers the default-endpoint observers instead and
+   * fails when the Windows audio service has no default endpoint for the configured usage.
    *
    * @return true when the platform granted the session
    */

@@ -213,7 +213,13 @@ bool AudioPlaybackCoordinator::ensureStartedLocked(Error** outError) {
   }
   delete activationError;
 
-  if (mEngine->state() == AudioEngine::State::Interrupted || mEngine->state() == AudioEngine::State::Failed) {
+  // A default-endpoint change that arrived while the coordinator was paused or interrupted still
+  // has to be applied when playback resumes: the open stream is bound to the old endpoint, and
+  // only recover() reopens it on the new default.
+  const bool reopen = mReopenPending;
+  mReopenPending = false;
+
+  if (reopen || mEngine->state() == AudioEngine::State::Interrupted || mEngine->state() == AudioEngine::State::Failed) {
     if (const auto recoverError = mEngine->recover(); recoverError.has_value()) {
       reportFailure(*recoverError, outError);
       return false;
@@ -246,6 +252,7 @@ void AudioPlaybackCoordinator::pauseLocked() {
 }
 
 void AudioPlaybackCoordinator::stopLocked() {
+  mReopenPending = false;
   mPlayer->stop();
   if (mEngine) {
     mEngine->stop();
@@ -272,6 +279,23 @@ void AudioPlaybackCoordinator::restoreVolume() {
   if (mMixer) {
     mMixer->setOutputVolume(mSavedVolume);
   }
+}
+
+void AudioPlaybackCoordinator::reopenLocked() {
+  // The platform changed the default endpoint without moving the open stream. Reopening is what
+  // puts the audio on the endpoint the user selected: recover() stops, re-prepares and starts the
+  // engine, and the stream builder asks for the default endpoint again.
+  if (mDucked) {
+    restoreVolume();
+    mDucked = false;
+  }
+  mPlayer->pause();
+  if (const auto error = mEngine->recover(); error.has_value()) {
+    reportFailure(*error, nullptr);
+    return;
+  }
+  mPlayer->play();
+  setState(State::Playing);
 }
 
 void AudioPlaybackCoordinator::onInterruptionBegan(const AudioInterruptionType type) {
@@ -338,6 +362,20 @@ void AudioPlaybackCoordinator::onInterruptionEnded(const bool shouldResume) {
 
 void AudioPlaybackCoordinator::onRouteChanged(const AudioRouteChangeReason reason) {
   const std::lock_guard<std::recursive_mutex> guard(mControlLock);
+  if (reason == AudioRouteChangeReason::DefaultDeviceChanged) {
+    // Windows changes the default endpoint without moving an open stream. Reopening is what
+    // puts the audio on the device the user selected; when playback is paused or interrupted,
+    // remember it and reopen on the next play().
+    if (!mConfiguration.reopenOnDefaultDeviceChange) {
+      return;
+    }
+    if (isPlaying()) {
+      reopenLocked();
+    } else {
+      mReopenPending = true;
+    }
+    return;
+  }
   if (reason != AudioRouteChangeReason::OldDeviceUnavailable || !mConfiguration.pauseOnRouteLoss) {
     return;
   }
@@ -360,6 +398,7 @@ void AudioPlaybackCoordinator::onRouteChanged(const AudioRouteChangeReason reaso
 void AudioPlaybackCoordinator::onSessionDisconnected() {
   const std::lock_guard<std::recursive_mutex> guard(mControlLock);
   mResumeAfterInterruption = false;
+  mReopenPending = false;
   mPlayer->pause();
   if (mEngine) {
     mEngine->stop();
@@ -375,6 +414,7 @@ void AudioPlaybackCoordinator::onSessionDisconnected() {
 void AudioPlaybackCoordinator::onMediaServicesReset() {
   const std::lock_guard<std::recursive_mutex> guard(mControlLock);
   mResumeAfterInterruption = false;
+  mReopenPending = false;
   mPlayer->stop();
   if (mEngine) {
     mEngine->stop();

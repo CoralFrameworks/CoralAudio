@@ -21,9 +21,12 @@ namespace coral {
 namespace {
 
 /**
- * Desktop platforms without an audio focus model (macOS, Linux, Windows in this first version)
- * accept the session policy and report no platform events. The manual simulate* hooks on
- * AudioSession still work, which is enough to test the state machine.
+ * Desktop platforms without an audio focus model (macOS and Linux). They accept the session
+ * policy and report no platform events. The manual simulate* hooks on AudioSession still work,
+ * which is enough to test the state machine.
+ *
+ * Windows is not in this list: AudioSessionWin32.cpp implements the WASAPI session and endpoint
+ * notifications.
  */
 class AudioSessionNullBackend final : public AudioSessionBackend {
   public:

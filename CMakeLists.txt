@@ -233,6 +233,10 @@ if (CMAKE_SYSTEM_NAME STREQUAL "iOS")
   list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/darwin/AudioSessionDarwin.mm)
 elseif (ANDROID)
   list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/android/AudioSessionAndroid.cpp)
+elseif (WIN32)
+  list(APPEND CORAL_AUDIO_SESSION_SRCS
+      src/platform/win32/AudioSessionWin32.cpp
+      src/platform/win32/AudioSessionWin32Events.h)
 else ()
   list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/common/AudioSessionNull.cpp)
 endif ()
@@ -259,6 +263,12 @@ endif ()
 
 if (ANDROID)
   target_link_libraries(${CORAL_AUDIO_SESSION_TARGET} PRIVATE log)
+endif ()
+
+if (WIN32)
+  # The WASAPI session backend creates COM objects (MMDeviceEnumerator, IAudioSessionManager2) and
+  # converts the endpoint property variants.
+  target_link_libraries(${CORAL_AUDIO_SESSION_TARGET} PRIVATE ole32)
 endif ()
 
 # The public headers are included as <coral/audio/...>, so `coral/` is what goes under include/.
