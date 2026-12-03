@@ -580,6 +580,7 @@ include_directories(src)
 
 add_library(${CORAL_AUDIO_TARGET} ${PUBLIC_HDRS} ${PRIVATE_HDRS} ${SRCS})
 set_target_properties(${CORAL_AUDIO_TARGET} PROPERTIES OUTPUT_NAME coral-audio)
+add_library(coral-audio ALIAS ${CORAL_AUDIO_TARGET})
 
 target_include_directories(${CORAL_AUDIO_TARGET} PUBLIC ${CORAL_AUDIO_PUBLIC_HDR_DIR} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
