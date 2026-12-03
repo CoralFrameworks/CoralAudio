@@ -76,6 +76,6 @@ if (NOT DEFINED CORAL_TEST_DATA_DIR)
 endif ()
 
 add_executable(audio_engine_demo audio_engine_demo.cpp)
-target_link_libraries(audio_engine_demo PRIVATE audio minilog)
+target_link_libraries(audio_engine_demo PRIVATE coral-audio minilog)
 set_target_properties(audio_engine_demo PROPERTIES FOLDER Examples)
 target_compile_definitions(audio_engine_demo PRIVATE CORAL_ASSETS_DIR="${CORAL_TEST_DATA_DIR}")

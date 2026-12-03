@@ -7,29 +7,29 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR}/.
 # Each test is a standalone executable named tests_<Thing>, registered with CTest.
 # ==================================================================================================
 add_executable(tests_AudioSession tests_AudioSession.cpp)
-target_link_libraries(tests_AudioSession PRIVATE audio)
+target_link_libraries(tests_AudioSession PRIVATE coral-audio)
 
 add_executable(tests_AudioConverter tests_AudioConverter.cpp)
-target_link_libraries(tests_AudioConverter PRIVATE audio)
+target_link_libraries(tests_AudioConverter PRIVATE coral-audio)
 
 add_executable(test_AudioThreadPriority test_AudioThreadPriority.cpp)
-target_link_libraries(test_AudioThreadPriority PRIVATE audio coral-core)
+target_link_libraries(test_AudioThreadPriority PRIVATE coral-audio coral-core)
 
 # The graph tests render in the manual rendering modes, so they need no audio endpoint
 # and can run anywhere. They include the private graph headers, which this directory
 # inherits through the parent scope. The file playback test is skipped when the asset is
 # not part of the checkout.
 add_executable(tests_AudioEngine tests_AudioEngine.cpp)
-target_link_libraries(tests_AudioEngine PRIVATE audio)
+target_link_libraries(tests_AudioEngine PRIVATE coral-audio)
 target_compile_definitions(tests_AudioEngine PRIVATE CORAL_ASSETS_DIR="${CORAL_TEST_DATA_DIR}")
 
 add_executable(tests_AudioPlaybackCoordinator tests_AudioPlaybackCoordinator.cpp)
-target_link_libraries(tests_AudioPlaybackCoordinator PRIVATE audio)
+target_link_libraries(tests_AudioPlaybackCoordinator PRIVATE coral-audio)
 
 # The player and the recorder drive the real endpoints and the file system, so every section
 # of their test is skipped when the endpoint it needs is unavailable.
 add_executable(tests_AudioPlayerRecorder tests_AudioPlayerRecorder.cpp)
-target_link_libraries(tests_AudioPlayerRecorder PRIVATE audio)
+target_link_libraries(tests_AudioPlayerRecorder PRIVATE coral-audio)
 target_compile_definitions(tests_AudioPlayerRecorder PRIVATE CORAL_ASSETS_DIR="${CORAL_TEST_DATA_DIR}")
 
 add_test(NAME tests_AudioSession COMMAND tests_AudioSession)
@@ -43,14 +43,14 @@ add_test(NAME tests_AudioPlayerRecorder COMMAND tests_AudioPlayerRecorder)
 # drives it against the real endpoints only exists there.
 if (WIN32)
   add_executable(tests_AudioStreamWasapi tests_AudioStreamWasapi.cpp)
-  target_link_libraries(tests_AudioStreamWasapi PRIVATE audio)
+  target_link_libraries(tests_AudioStreamWasapi PRIVATE coral-audio)
   add_test(NAME tests_AudioStreamWasapi COMMAND tests_AudioStreamWasapi)
 
   # The WASAPI session backend: the mapping and lifecycle sections run everywhere; the
   # default-endpoint, coordinator and exclusive-mode sections are opt-in through environment
   # variables. The coordinator section drives the real engine, so the target links `audio`.
   add_executable(tests_AudioSessionWin32 tests_AudioSessionWin32.cpp)
-  target_link_libraries(tests_AudioSessionWin32 PRIVATE audio)
+  target_link_libraries(tests_AudioSessionWin32 PRIVATE coral-audio)
   add_test(NAME tests_AudioSessionWin32 COMMAND tests_AudioSessionWin32)
 endif ()
 
@@ -58,7 +58,7 @@ endif ()
 # test; CORAL_ALSA_DEVICE=null runs it against ALSA's null plugin.
 if (LINUX)
   add_executable(tests_AudioStreamAlsa tests_AudioStreamAlsa.cpp)
-  target_link_libraries(tests_AudioStreamAlsa PRIVATE audio)
+  target_link_libraries(tests_AudioStreamAlsa PRIVATE coral-audio)
   add_test(NAME tests_AudioStreamAlsa COMMAND tests_AudioStreamAlsa)
 endif ()
 
@@ -66,6 +66,6 @@ endif ()
 # device skips the corresponding sections; CORAL_COREAUDIO_DEVICE selects another device.
 if (APPLE)
   add_executable(tests_AudioStreamCoreAudio tests_AudioStreamCoreAudio.cpp)
-  target_link_libraries(tests_AudioStreamCoreAudio PRIVATE audio)
+  target_link_libraries(tests_AudioStreamCoreAudio PRIVATE coral-audio)
   add_test(NAME tests_AudioStreamCoreAudio COMMAND tests_AudioStreamCoreAudio)
 endif ()

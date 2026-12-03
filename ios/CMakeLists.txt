@@ -37,7 +37,6 @@ set(CORALAUDIO_ROOT "${CMAKE_CURRENT_LIST_DIR}/..")
 
 # The iOS demo links the CoralAudio engine through the RemoteIO stream backend, so it exercises the
 # same AudioEngine/AudioPlayerNode path as the desktop and Android demos.
-set(CORALAUDIO_BUILD_AUDIO ON CACHE BOOL "Build the CoralAudio graph and stream backends" FORCE)
 set(CORAL_BUILD_TESTS OFF CACHE BOOL "Build the CoralAudio tests" FORCE)
 
 # CoralAudio is a subproject here, so its top-level third-party search does not run. Point the
