@@ -635,7 +635,7 @@ endif ()
 install(TARGETS ${CORAL_AUDIO_TARGET}
     ARCHIVE DESTINATION lib
     LIBRARY DESTINATION lib
-    RUNTIME DESTINATION lib)
+    RUNTIME DESTINATION bin)
 
 # ==================================================================================================
 # Unit Tests
