@@ -25,7 +25,7 @@
 #include <coral/utils/Path.h>
 
 #if defined(CORAL_SUPPORTS_FFMPEG)
-#include <ffcodec/FfmpegAudioFileReader.h>
+#include <coral/ffcodec/FfmpegAudioFileReader.h>
 #endif
 
 using namespace utils;
