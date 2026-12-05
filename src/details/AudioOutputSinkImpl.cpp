@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 namespace coral {
 
@@ -244,6 +245,17 @@ bool AudioOutputSinkImpl::handleBuffer(const void* buffer,
 
 DataCallbackResult
 AudioOutputSinkImpl::onAudioReady(AudioStream* stream, void* audioData, const AudioFrameCount numFrames) {
+  static_cast<void>(stream);
+  // The device buffer is not guaranteed to be zeroed, and a rate/pitch change can produce fewer
+  // frames than the device asked for. If the ring is empty (an underrun) and nothing is written,
+  // the stale or uninitialised samples become audible noise instead of silence. Clear first; Sonic
+  // fills whatever it has, and the remainder stays silent.
+  const auto outputBytesPerFrame =
+          MediaUtils::getBytesPerFrame(outputConfig.sampleFormat, outputConfig.channelCount);
+  if (audioData != nullptr && outputBytesPerFrame > 0) {
+    std::memset(audioData, 0, static_cast<size_t>(numFrames) * outputBytesPerFrame);
+  }
+
   int32_t framesRead = 0;
   {
     // The playback thread changes the rate, the pitch and the volume, and flushes the stream, all
