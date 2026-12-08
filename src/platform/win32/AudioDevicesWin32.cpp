@@ -16,13 +16,13 @@
 
 #include <coral/audio/AudioDevices.h>
 
-#if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+
 #include <windows.h>
 
 #include <initguid.h>
@@ -33,11 +33,9 @@
 #include <wrl/client.h>
 
 #include <string>
-#endif
 
 namespace coral {
 
-#if defined(_WIN32)
 namespace {
 
 std::string toUtf8(const wchar_t* value) {
@@ -65,14 +63,14 @@ private:
   bool needsUninitialize = false;
 };
 
-} // namespace
+} // namespace anonymous
 
 std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
   std::vector<AudioDeviceInfo> devices;
   const ComScope com;
   Microsoft::WRL::ComPtr<IMMDeviceEnumerator> enumerator;
   if (FAILED(::CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
-          IID_PPV_ARGS(enumerator.GetAddressOf())))) {
+    IID_PPV_ARGS(enumerator.GetAddressOf())))) {
     return devices;
   }
 
@@ -110,7 +108,7 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
       PROPVARIANT value;
       ::PropVariantInit(&value);
       if (SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName, &value)) &&
-              value.vt == VT_LPWSTR) {
+          value.vt == VT_LPWSTR) {
         info.name = toUtf8(value.pwszVal);
       }
       ::PropVariantClear(&value);
@@ -120,13 +118,5 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
   }
   return devices;
 }
-
-#else
-
-std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
-  return {};
-}
-
-#endif
 
 } // namespace coral

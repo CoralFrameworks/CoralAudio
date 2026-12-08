@@ -369,7 +369,6 @@ set(SRCS
     src/AudioFormat.cpp
     src/AudioIONode.cpp
     src/AudioMixerNode.cpp
-    src/AudioDevices.cpp
     src/AudioMixing.cpp
     src/AudioNode.cpp
     src/AudioOutputSink.cpp
@@ -557,6 +556,7 @@ if (LINUX)
       src/platform/linux/AudioStreamBuilder.cpp
       src/platform/linux/AudioStreamAlsa.cpp
       src/platform/linux/AudioStreamAlsa.h
+      src/platform/linux/AudioDevicesLinux.cpp
   )
 endif ()
 
@@ -565,7 +565,13 @@ if (WIN32)
       src/platform/win32/AudioStreamBuilder.cpp
       src/platform/win32/AudioStreamWasapi.cpp
       src/platform/win32/AudioStreamWasapi.h
+      src/platform/win32/AudioDevicesWin32.cpp
   )
+endif ()
+
+if (NOT WIN32 AND NOT LINUX)
+  # A platform without a native endpoint enumerator keeps the default route.
+  list(APPEND SRCS src/platform/common/AudioDevicesNull.cpp)
 endif ()
 
 if (CORAL_SUPPORTS_FFMPEG)

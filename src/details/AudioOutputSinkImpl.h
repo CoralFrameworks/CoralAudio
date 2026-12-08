@@ -64,6 +64,8 @@ public:
     return !opened || (endOfStream && !hasPendingData());
   }
 
+  [[nodiscard]] bool isOpen() const override { return opened; }
+
   bool hasPendingData() override {
     return mRingBuffer.available() > 0;
   }

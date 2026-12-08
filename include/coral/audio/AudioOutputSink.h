@@ -193,6 +193,14 @@ public:
   virtual bool isEnded() = 0;
 
   /**
+   * Whether the output stream is open and can provide a media position.
+   *
+   * A sink that failed to open its device (or a headless guest with no audio endpoint) is not a
+   * usable clock source even though it can still accept and discard buffers.
+   */
+  [[nodiscard]] virtual bool isOpen() const { return true; }
+
+  /**
    * Returns whether the output has data pending that has not been consumed yet.
    */
   virtual bool hasPendingData() = 0;
