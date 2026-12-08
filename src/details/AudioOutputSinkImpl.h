@@ -28,6 +28,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace coral {
@@ -39,7 +40,7 @@ class AudioOutputSinkImpl final : public AudioOutputSink,
                                   public AudioStreamDataCallback,
                                   public std::enable_shared_from_this<AudioOutputSinkImpl> {
 public:
-  AudioOutputSinkImpl();
+  explicit AudioOutputSinkImpl(std::string deviceId = {});
 
   ~AudioOutputSinkImpl() override;
 
@@ -121,6 +122,7 @@ private:
 
   std::shared_ptr<Listener> mListener;
   std::shared_ptr<AudioStream> mAudioStream;
+  std::string mDeviceId;
   sonicStream mSonic;
   /**
    * Serializes the access to {@link #mSonic}, which is not thread safe: the data callback resamples

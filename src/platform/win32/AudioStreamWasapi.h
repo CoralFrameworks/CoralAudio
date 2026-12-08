@@ -50,6 +50,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <string>
 #include <vector>
 
 namespace coral {
@@ -404,6 +405,7 @@ private:
 
   // ------------------------------------------------------------------- WASAPI
 
+  std::string mRequestedDeviceId;
   Microsoft::WRL::ComPtr<IMMDeviceEnumerator> mDeviceEnumerator;
   Microsoft::WRL::ComPtr<IMMDevice> mDevice;
   Microsoft::WRL::ComPtr<IAudioClient> mAudioClient;

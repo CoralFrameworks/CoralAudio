@@ -22,8 +22,8 @@
 
 namespace coral {
 
-std::shared_ptr<AudioOutputSink> AudioOutputSink::CreateOutput() {
-  return std::make_shared<AudioOutputSinkImpl>();
+std::shared_ptr<AudioOutputSink> AudioOutputSink::CreateOutput(const std::string& deviceId) {
+  return std::make_shared<AudioOutputSinkImpl>(deviceId);
 }
 
 bool AudioOutputSink::supportsFormat(const std::shared_ptr<MediaFormat>& format) {

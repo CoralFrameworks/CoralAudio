@@ -20,6 +20,7 @@
 #include "private/audio/AudioStreamBase.h"
 
 #include <memory>
+#include <string>
 
 namespace coral {
 
@@ -181,6 +182,11 @@ public:
    */
   AudioStreamBuilder& setSharingMode(SharingMode mode);
 
+  /** Opens the stream on a platform endpoint id from `enumerateAudioOutputDevices()`. */
+  AudioStreamBuilder& setDeviceId(const std::string& deviceId);
+
+  [[nodiscard]] const std::string& getDeviceIdString() const { return mDeviceIdString; }
+
   /**
    * Create and open a stream object based on the current settings.
    *
@@ -190,6 +196,8 @@ public:
   Result openStream(std::shared_ptr<AudioStream>& stream);
 
 private:
+  std::string mDeviceIdString;
+
   /**
    * Use this internally to implement opening with a shared_ptr.
    *

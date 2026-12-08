@@ -79,6 +79,11 @@ AudioStreamBuilder& AudioStreamBuilder::setDeviceId(const int32_t deviceId) {
   return *this;
 }
 
+AudioStreamBuilder& AudioStreamBuilder::setDeviceId(const std::string& deviceId) {
+  mDeviceIdString = deviceId;
+  return *this;
+}
+
 AudioStreamBuilder&
 AudioStreamBuilder::setFramesPerDataCallback(const uint32_t framesPerCallback) {
   mFramesPerCallback = framesPerCallback;

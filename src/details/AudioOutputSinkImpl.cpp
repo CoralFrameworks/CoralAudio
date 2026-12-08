@@ -31,11 +31,12 @@
 
 namespace coral {
 
-AudioOutputSinkImpl::AudioOutputSinkImpl()
-  : framesWritten(0),
+AudioOutputSinkImpl::AudioOutputSinkImpl(std::string deviceId)
+  : mDeviceId(std::move(deviceId)),
+    mSonic(nullptr),
+    framesWritten(0),
     opened(false),
     endOfStream(false),
-    mSonic(nullptr),
     mPitch(1.0f),
     mRate(1.0f),
     mVolume(1.0f),
@@ -130,6 +131,7 @@ void AudioOutputSinkImpl::initializeAudioStream() {
            .setChannelCount(outputConfig.channelCount)
            .setSampleRate(outputConfig.sampleRate)
            .setFormat(outputConfig.sampleFormat)
+           .setDeviceId(mDeviceId)
            .setDataCallback(shared_from_this())
            .openStream(mAudioStream);
   if (result != Result::OK) {

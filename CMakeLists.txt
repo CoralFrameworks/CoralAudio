@@ -312,6 +312,7 @@ set(PUBLIC_HDRS
     include/coral/audio/AudioMixerNode.h
     include/coral/audio/AudioMixing.h
     include/coral/audio/AudioNode.h
+    include/coral/audio/AudioDevices.h
     include/coral/audio/AudioOutputSink.h
     include/coral/audio/AudioPlaybackCoordinator.h
     include/coral/audio/AudioPlayer.h
@@ -368,6 +369,7 @@ set(SRCS
     src/AudioFormat.cpp
     src/AudioIONode.cpp
     src/AudioMixerNode.cpp
+    src/AudioDevices.cpp
     src/AudioMixing.cpp
     src/AudioNode.cpp
     src/AudioOutputSink.cpp

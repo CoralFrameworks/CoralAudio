@@ -210,7 +210,8 @@ AudioStreamWasapi::AudioStreamWasapi(const AudioStreamBuilder& builder) noexcept
     mRequestedSampleRate(builder.getSampleRate()),
     mRequestedChannelCount(builder.getChannelCount()),
     mRequestedFormat(builder.getFormat()),
-    mRequestedSharingMode(builder.getSharingMode()) {
+    mRequestedSharingMode(builder.getSharingMode()),
+    mRequestedDeviceId(builder.getDeviceIdString()) {
 }
 
 AudioStreamWasapi::~AudioStreamWasapi() {
@@ -300,8 +301,20 @@ Result AudioStreamWasapi::openDevice() {
   }
 
   const EDataFlow flow = isRender() ? eRender : eCapture;
-  const HRESULT endpointResult = mDeviceEnumerator->GetDefaultAudioEndpoint(
-    flow, eConsole, mDevice.GetAddressOf());
+  HRESULT endpointResult = E_FAIL;
+  if (!mRequestedDeviceId.empty()) {
+    const int wideLength = MultiByteToWideChar(CP_UTF8, 0, mRequestedDeviceId.data(),
+            static_cast<int>(mRequestedDeviceId.size()), nullptr, 0);
+    if (wideLength > 0) {
+      std::wstring wide(static_cast<std::size_t>(wideLength), L'\0');
+      MultiByteToWideChar(CP_UTF8, 0, mRequestedDeviceId.data(),
+              static_cast<int>(mRequestedDeviceId.size()), wide.data(), wideLength);
+      endpointResult = mDeviceEnumerator->GetDevice(wide.c_str(), mDevice.GetAddressOf());
+    }
+  }
+  if (FAILED(endpointResult)) {
+    endpointResult = mDeviceEnumerator->GetDefaultAudioEndpoint(flow, eConsole, mDevice.GetAddressOf());
+  }
   if (FAILED(endpointResult)) {
     MINILOG_ERROR("No default {} endpoint is available: {}",
       isRender() ? "playback" : "recording", static_cast<int32_t>(endpointResult));

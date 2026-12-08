@@ -25,6 +25,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 namespace coral {
 
@@ -100,9 +101,12 @@ public:
   };
 
   /**
-   * Creates a default AudioOutput
+   * Creates an AudioOutput on the default endpoint, or on @p deviceId when it is not empty.
+   *
+   * A device id comes from `enumerateAudioOutputDevices()`. An empty id, or an id the platform no
+   * longer knows, keeps the default-endpoint path.
    */
-  static std::shared_ptr<AudioOutputSink> CreateOutput();
+  static std::shared_ptr<AudioOutputSink> CreateOutput(const std::string& deviceId = {});
 
   /**
    * Sets the listener for sink events, which should be the audio renderer.
