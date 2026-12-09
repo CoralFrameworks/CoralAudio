@@ -569,7 +569,11 @@ if (WIN32)
   )
 endif ()
 
-if (NOT WIN32 AND NOT LINUX)
+if (APPLE)
+  # CoreAudio exposes the same endpoint list as WASAPI/ALSA; the stream builder selects a device by
+  # its UID or name.
+  list(APPEND SRCS src/platform/darwin/AudioDevicesDarwin.cpp)
+elseif (NOT WIN32 AND NOT LINUX)
   # A platform without a native endpoint enumerator keeps the default route.
   list(APPEND SRCS src/platform/common/AudioDevicesNull.cpp)
 endif ()

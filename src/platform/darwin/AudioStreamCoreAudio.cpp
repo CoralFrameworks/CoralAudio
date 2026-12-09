@@ -129,7 +129,8 @@ AudioStreamCoreAudio::AudioStreamCoreAudio(const AudioStreamBuilder& builder) no
     mRequestedBufferCapacity(builder.getBufferCapacityInFrames()),
     mRequestedSampleRate(builder.getSampleRate()),
     mRequestedChannelCount(builder.getChannelCount()),
-    mRequestedFormat(builder.getFormat()) {
+    mRequestedFormat(builder.getFormat()),
+    mRequestedDeviceId(builder.getDeviceIdString()) {
 }
 
 AudioStreamCoreAudio::~AudioStreamCoreAudio() {
@@ -1419,18 +1420,21 @@ AudioStreamBasicDescription AudioStreamCoreAudio::streamDescriptionFor(const uin
 
 AudioDeviceID AudioStreamCoreAudio::selectDeviceFor(const Direction direction) {
   // The explicit selection comes first: a device with the right direction is usable even when the
-  // system has no default for it, which is exactly the case CORAL_COREAUDIO_DEVICE exists for.
-  const char* const requested = std::getenv("CORAL_COREAUDIO_DEVICE");
-  if (requested != nullptr && requested[0] != '\0') {
+  // system has no default for it. CORAL_COREAUDIO_DEVICE overrides the application's selection for
+  // diagnostics; otherwise the builder's device id (the settings panel / --audio-device) is used.
+  const char* const environment = std::getenv("CORAL_COREAUDIO_DEVICE");
+  const std::string requested = environment != nullptr && environment[0] != '\0'
+    ? std::string(environment) : mRequestedDeviceId;
+  if (!requested.empty()) {
     for (const AudioDeviceID candidate : allDevices()) {
       if (channelCountForDevice(candidate, direction) == 0) {
         continue;
       }
-      if (deviceHasNameOrUID(candidate, requested)) {
+      if (deviceHasNameOrUID(candidate, requested.c_str())) {
         return candidate;
       }
     }
-    MINILOG_WARN("CORAL_COREAUDIO_DEVICE names no {} device, using the default one: {}",
+    MINILOG_WARN("the requested {} device '{}' was not found, using the default one",
       direction == Direction::Render ? "output" : "input", requested);
   }
 

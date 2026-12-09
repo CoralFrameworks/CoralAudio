@@ -245,7 +245,7 @@ private:
     AudioSampleFormat format);
 
   /** The default output or input device, or `CORAL_COREAUDIO_DEVICE` when it names one. */
-  static AudioDeviceID selectDeviceFor(Direction direction);
+  AudioDeviceID selectDeviceFor(Direction direction);
 
   static uint32_t channelCountForDevice(AudioDeviceID device, Direction direction);
 
@@ -319,6 +319,8 @@ private:
   uint64_t mRequestedSampleRate = 0;
   uint32_t mRequestedChannelCount = 0;
   AudioSampleFormat mRequestedFormat = AudioSampleFormat::kDefault;
+  /** The application's selected UID/name; empty keeps the system default route. */
+  std::string mRequestedDeviceId;
 };
 
 } // namespace coral
