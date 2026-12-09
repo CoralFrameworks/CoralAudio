@@ -73,7 +73,8 @@ AudioStreamAlsa::AudioStreamAlsa(const AudioStreamBuilder& builder) noexcept
     mRequestedBufferCapacity(builder.getBufferCapacityInFrames()),
     mRequestedSampleRate(builder.getSampleRate()),
     mRequestedChannelCount(builder.getChannelCount()),
-    mRequestedFormat(builder.getFormat()) {
+    mRequestedFormat(builder.getFormat()),
+    mRequestedDeviceId(builder.getDeviceIdString()) {
 }
 
 AudioStreamAlsa::~AudioStreamAlsa() {
@@ -1314,7 +1315,15 @@ Result AudioStreamAlsa::resultFromAlsa(const int error) {
 
 const char* AudioStreamAlsa::deviceName() {
   const char* const configured = std::getenv("CORAL_ALSA_DEVICE");
-  return configured != nullptr && configured[0] != '\0' ? configured : "default";
+  if (configured != nullptr && configured[0] != '\0') {
+    return configured;
+  }
+  // The sink passes the endpoint the application selected (--audio-device, the settings panel) as
+  // a PCM id; an empty id means "let ALSA choose", i.e. the default plugin.
+  if (!mRequestedDeviceId.empty()) {
+    return mRequestedDeviceId.c_str();
+  }
+  return "default";
 }
 
 } // namespace coral

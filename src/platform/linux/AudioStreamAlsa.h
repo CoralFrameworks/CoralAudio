@@ -66,8 +66,10 @@ namespace coral {
  * value and `getSampleRate()`, `getChannelCount()` and `getFormat()` report that value, so callers
  * can adapt as they do for the other platforms.
  *
- * The PCM device defaults to `default`. `CORAL_ALSA_DEVICE` overrides it, which is useful for
- * running against the `null` plugin on a machine with no sound hardware.
+ * The PCM device is the one the builder was given with `AudioStreamBuilder::setDeviceId()` (the id
+ * `--audio-device` / the settings panel selected); an empty id leaves the choice to ALSA, i.e.
+ * `default`. `CORAL_ALSA_DEVICE` overrides both, which is useful for running against the `null`
+ * plugin on a machine with no sound hardware.
  */
 class AudioStreamAlsa final : public AudioStream {
 public:
@@ -112,6 +114,9 @@ public:
   [[nodiscard]] bool isXRunCountSupported() const override;
 
   Result getTimestamp(ClockMode mode, int64_t* framePosition, int64_t* timeNanoseconds) override;
+
+  /** The PCM device the application asked for, or empty for the platform default. */
+  [[nodiscard]] const std::string& requestedDeviceId() const { return mRequestedDeviceId; }
 
   OpResult<double> calculateLatencyMillis() override;
 
@@ -192,8 +197,8 @@ private:
   static snd_pcm_format_t pcmFormatFor(AudioSampleFormat format);
   static Result resultFromAlsa(int error);
 
-  /** The device name, from `CORAL_ALSA_DEVICE` when set, or `default`. */
-  static const char* deviceName();
+  /** The PCM device: `CORAL_ALSA_DEVICE`, else the id the builder asked for, else `default`. */
+  const char* deviceName();
 
   // ------------------------------------------------------------------ device
 
@@ -252,6 +257,9 @@ private:
 
   /** Set once, so the application sees at most one error notification per open. */
   std::atomic<bool> mFatalErrorReported{ false };
+  /** The platform endpoint the builder asked for, used when CORAL_ALSA_DEVICE is not set. */
+  std::string mRequestedDeviceId;
+
 };
 
 } // namespace coral
