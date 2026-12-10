@@ -228,16 +228,24 @@ bool AudioOutputSinkImpl::handleBuffer(const void* buffer,
   const auto numFrames = byteBufferSize / bytesPerFrame;
   switch (inputConfig.sampleFormat) {
     case AudioSampleFormat::kFloat: {
-      return mRingBuffer.write(static_cast<const float*>(buffer), numFrames);
+      const bool written = mRingBuffer.write(static_cast<const float*>(buffer), numFrames);
+      if (written) offloadEmptyingNotified = false;
+      return written;
     }
     case AudioSampleFormat::kInt16: {
-      return mRingBuffer.writeInt16(static_cast<const int16_t*>(buffer), numFrames);
+      const bool written = mRingBuffer.writeInt16(static_cast<const int16_t*>(buffer), numFrames);
+      if (written) offloadEmptyingNotified = false;
+      return written;
     }
     case AudioSampleFormat::kInt24: {
-      return mRingBuffer.writeInt24(static_cast<const uint8_t*>(buffer), numFrames);
+      const bool written = mRingBuffer.writeInt24(static_cast<const uint8_t*>(buffer), numFrames);
+      if (written) offloadEmptyingNotified = false;
+      return written;
     }
     case AudioSampleFormat::kInt32: {
-      return mRingBuffer.writeInt32(static_cast<const int32_t*>(buffer), numFrames);
+      const bool written = mRingBuffer.writeInt32(static_cast<const int32_t*>(buffer), numFrames);
+      if (written) offloadEmptyingNotified = false;
+      return written;
     }
     default: {
       return false;
@@ -294,9 +302,11 @@ AudioOutputSinkImpl::onAudioReady(AudioStream* stream, void* audioData, const Au
   }
   // checks whether the cache buffer is too small
   if (framesRead == 0 && mRingBuffer.available() < numFrames) {
-    if (mListener != nullptr) {
+    if (mListener != nullptr && !offloadEmptyingNotified.exchange(true)) {
       mListener->onOffloadBufferEmptying();
     }
+  } else if (framesRead > 0) {
+    offloadEmptyingNotified = false;
   }
   if (isEnded()) {
     return framesRead > 0 ? DataCallbackResult::Continue : DataCallbackResult::Stop;
@@ -359,6 +369,7 @@ void AudioOutputSinkImpl::flush() {
   currentPositionUs = CURRENT_POSITION_NOT_SET;
   endOfStream = false;
   framesWritten = 0;
+  offloadEmptyingNotified = false;
   // Discard what the device still holds: without this the audio that was queued before the seek
   // keeps playing, so the position reported by getCurrentPositionUs() (and the whole media clock
   // that is driven by it) restarts from the old position instead of the seek target.

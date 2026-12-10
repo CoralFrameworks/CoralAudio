@@ -152,6 +152,13 @@ private:
    * buffer, so the request is remembered and applied when the stream is ready.
    */
   std::atomic_bool playRequested{ false };
+  /**
+   * Coalesces the offload-underrun callback. The audio callback runs every few milliseconds; waking
+   * the renderer on every empty callback produced an unbounded onOffloadBufferEmptying log/wakeup
+   * storm while a seek or a high playback rate left the ring empty. One notification per underrun is
+   * enough; the next successful handleBuffer re-arms it.
+   */
+  std::atomic_bool offloadEmptyingNotified{ false };
   int64_t startPositionUs;
 
   /**
