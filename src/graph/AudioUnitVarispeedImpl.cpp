@@ -28,10 +28,27 @@ namespace coral {
 AudioUnitVarispeedImpl::AudioUnitVarispeedImpl() = default;
 
 AudioUnitVarispeedImpl::~AudioUnitVarispeedImpl() {
+  mSonicReady.store(false, std::memory_order_relaxed);
   if (mSonic != nullptr) {
     sonicDestroyStream(mSonic);
     mSonic = nullptr;
   }
+}
+
+uint64_t AudioUnitVarispeedImpl::getLatencyUs() const {
+  if (!mSonicReady.load(std::memory_order_relaxed) || isBypass() || !isPitchPreserving()) {
+    return 0;
+  }
+  const auto speed = std::clamp(getRate(), kMinRate, kMaxRate);
+  // At exactly 1.0 Sonic copies the input into the output without the pitch-period buffering.
+  if (std::abs(speed - 1.0f) <= 0.0001f) {
+    return 0;
+  }
+  // Sonic's time-domain path keeps up to two pitch periods in its input buffer. A slower rate
+  // stretches each input frame over more output time, so the delay in presentation time grows
+  // with the same factor.
+  const auto latencyUs = 2'000'000.0 / (static_cast<double>(SONIC_MIN_PITCH) * speed);
+  return static_cast<uint64_t>(std::llround(latencyUs));
 }
 
 void AudioUnitVarispeedImpl::setRate(const float newRate) {
@@ -113,20 +130,24 @@ void AudioUnitVarispeedImpl::initWithInputFormat(const AudioFormat& format) {
   }
   const auto channels = std::max(format.getChannelCount(), 1u);
   if (mSonic != nullptr && mSonicFormat.has_value() && *mSonicFormat == format) {
+    mSonicReady.store(true, std::memory_order_relaxed);
     applyPendingRate();
     return;
   }
 
   if (mSonic != nullptr) {
+    mSonicReady.store(false, std::memory_order_relaxed);
     sonicDestroyStream(mSonic);
     mSonic = nullptr;
   }
   mSonic = sonicCreateStream(static_cast<int>(format.getSampleRate()), static_cast<int>(channels));
   if (mSonic == nullptr) {
+    mSonicReady.store(false, std::memory_order_relaxed);
     MINILOG_ERROR("Failed to create the sonic stream of the varispeed unit");
     mSonicFormat.reset();
     return;
   }
+  mSonicReady.store(true, std::memory_order_relaxed);
 
   const bool pitchPreserving = isPitchPreserving();
   // Varispeed resamples, so speed and pitch move together. Pitch-preserving mode uses Sonic's

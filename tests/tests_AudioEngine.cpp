@@ -2064,6 +2064,28 @@ void testVarispeedUnit() {
   engine->connect(varispeed, mixer, format);
   check(!engine->start().has_value(), "the engine starts with a varispeed unit in the graph");
 
+  // The pitch-preserving (Sonic time-domain) path reports the buffering delay of its pitch
+  // periods so the player can compensate the audio clock; bypass, rate 1.0 and the resampling
+  // path do not introduce that delay.
+  varispeed->setPitchPreserving(true);
+  varispeed->setRate(2.0f);
+  check(varispeed->latencyUs() > 0,
+    "the pitch-preserving varispeed reports its Sonic time-domain latency");
+  check(varispeed->latencyUs() < 100000,
+    "the Sonic time-domain latency stays below a tenth of a second");
+  varispeed->setBypass(true);
+  check(varispeed->latencyUs() == 0, "a bypassed varispeed reports no latency");
+  varispeed->setBypass(false);
+  varispeed->setRate(1.0f);
+  check(varispeed->latencyUs() == 0,
+    "the pitch-preserving path reports no buffering latency at rate 1.0");
+  varispeed->setPitchPreserving(false);
+  varispeed->setRate(2.0f);
+  check(varispeed->latencyUs() == 0,
+    "the resampling varispeed reports no Sonic time-domain latency");
+  varispeed->setRate(1.0f);
+  varispeed->setPitchPreserving(false);
+
   check(std::abs(varispeed->getRate() - 1.0f) < 1e-6f, "the varispeed unit starts at a rate of 1.0");
   varispeed->setRate(0.1f);
   check(std::abs(varispeed->getRate() - 0.25f) < 1e-6f, "a rate below the range is clamped to 0.25");
@@ -2792,5 +2814,4 @@ int main(int, char**) {
   std::printf("\n%d checks, %d failures\n", gChecks, gFailures);
   return gFailures == 0 ? 0 : 1;
 }
-
 

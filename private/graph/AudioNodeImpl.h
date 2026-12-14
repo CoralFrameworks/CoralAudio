@@ -168,7 +168,7 @@ public:
     return mLatency;
   }
 
-  [[nodiscard]] uint64_t getLatencyUs() const {
+  [[nodiscard]] virtual uint64_t getLatencyUs() const {
     return mLatencyUs;
   }
 

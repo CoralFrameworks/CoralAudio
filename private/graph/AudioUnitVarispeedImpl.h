@@ -95,6 +95,17 @@ public:
     return this;
   }
 
+  /**
+   * The algorithmic delay of the Sonic time-domain stage.
+   *
+   * @discussion
+   * Sonic buffers up to two pitch periods before it emits a block when its speed control is in
+   * use. A rate of 1.0 and the resampling (non-pitch-preserving) path do not buffer input this
+   * way, and a bypassed unit has no delay. The player subtracts this delay from the audio clock so
+   * the time-domain path lines up with the video clock.
+   */
+  [[nodiscard]] uint64_t getLatencyUs() const override;
+
   void prepareBeforeRendering() override;
 
   /**
@@ -148,6 +159,8 @@ private:
   std::atomic_bool mRateChanged{ false };
   //!< When true, Sonic's time-domain speed control preserves pitch instead of resampling.
   std::atomic_bool mPitchPreserving{ false };
+  //!< Whether the Sonic stream exists and its time-domain buffering is active.
+  std::atomic_bool mSonicReady{ false };
 
   sonicStream mSonic = nullptr;
   //!< The bypass flag of the owning node, or null when there is none.
