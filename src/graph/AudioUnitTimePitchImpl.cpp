@@ -191,8 +191,17 @@ public:
 private:
   void transform(std::vector<float>& real, std::vector<float>& imaginary, const bool inverse) const {
     const auto size = mSize;
+    if (real.size() < size || imaginary.size() < size) {
+      MINILOG_ERROR("The time pitch FFT arrays are smaller than the transform size ({} < {})",
+        real.size(), size);
+      return;
+    }
     for (size_t i = 0; i < size; ++i) {
       const auto j = mReverse[i];
+      if (j >= size) {
+        MINILOG_ERROR("The time pitch FFT bit reversal {} is outside {}", j, size);
+        return;
+      }
       if (i < j) {
         std::swap(real[i], real[j]);
         std::swap(imaginary[i], imaginary[j]);
@@ -205,6 +214,10 @@ private:
       for (size_t start = 0; start < size; start += length) {
         for (size_t j = 0; j < half; ++j) {
           const auto twiddle = j * step;
+          if (twiddle >= mCos.size()) {
+            MINILOG_ERROR("The time pitch FFT twiddle {} is outside {}", twiddle, mCos.size());
+            return;
+          }
           const auto wr = mCos[twiddle];
           const auto wi = inverse ? mSin[twiddle] : -mSin[twiddle];
           const auto a = start + j;
@@ -603,7 +616,9 @@ public:
 
 AudioUnitTimePitchImpl::AudioUnitTimePitchImpl() = default;
 
-AudioUnitTimePitchImpl::~AudioUnitTimePitchImpl() = default;
+AudioUnitTimePitchImpl::~AudioUnitTimePitchImpl() {
+  const std::lock_guard<std::recursive_mutex> lock(mRenderMutex);
+}
 
 void AudioUnitTimePitchImpl::setPitch(const float newPitch) {
   const auto value = std::isfinite(newPitch) ? std::clamp(newPitch, -2400.0f, 2400.0f) : 0.0f;
@@ -622,6 +637,7 @@ void AudioUnitTimePitchImpl::setOverlap(const float newOverlap) {
 }
 
 void AudioUnitTimePitchImpl::prepareBeforeRendering() {
+  const std::lock_guard<std::recursive_mutex> lock(mRenderMutex);
   const auto format = renderFormat();
   if (!format.has_value() || !format->isValid()) {
     MINILOG_ERROR("Failed to prepare: the output bus has no valid format");
@@ -638,6 +654,7 @@ void AudioUnitTimePitchImpl::prepareBeforeRendering() {
 }
 
 void AudioUnitTimePitchImpl::onReset() {
+  const std::lock_guard<std::recursive_mutex> lock(mRenderMutex);
   if (mImpl != nullptr) {
     mImpl->reset();
     mImpl->mActiveHop = mImpl->hopFor(getOverlap());
@@ -649,6 +666,7 @@ void AudioUnitTimePitchImpl::onReset() {
 }
 
 AudioFrameCount AudioUnitTimePitchImpl::maxInputFramesForBlock(const AudioFrameCount frames) const {
+  const std::lock_guard<std::recursive_mutex> lock(mRenderMutex);
   const auto fftSize = mImpl != nullptr ? mImpl->mFftSize : size_t{ 2048 };
   const auto total = static_cast<uint64_t>(frames) * static_cast<uint64_t>(kMaxRate) +
                      primingMargin(fftSize);
@@ -657,6 +675,7 @@ AudioFrameCount AudioUnitTimePitchImpl::maxInputFramesForBlock(const AudioFrameC
 }
 
 AudioFrameCount AudioUnitTimePitchImpl::inputFramesForBlock(const AudioFrameCount frames) const {
+  const std::lock_guard<std::recursive_mutex> lock(mRenderMutex);
   if (isBypass()) {
     return frames;
   }
@@ -691,6 +710,7 @@ void AudioUnitTimePitchImpl::renderBlock(const AudioBufferList* const* inputs,
   if (outputData == nullptr || numFrames == 0) {
     return;
   }
+  const std::lock_guard<std::recursive_mutex> lock(mRenderMutex);
 
   if (resetRequested.exchange(false, std::memory_order_acq_rel) && mImpl != nullptr) {
     // The bypass state changed since the previous block: clear the analysis FIFOs and phase state
@@ -827,4 +847,3 @@ void AudioUnitTimePitchImpl::renderBlock(const AudioBufferList* const* inputs,
 }
 
 } // namespace coral
-

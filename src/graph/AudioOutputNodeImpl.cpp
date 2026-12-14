@@ -276,6 +276,10 @@ void AudioOutputNodeImpl::stop() {
   const auto wasRunning = mRunning.exchange(false, std::memory_order_relaxed);
   if (mAudioStream != nullptr && wasRunning) {
     mAudioStream->requestStop();
+    // requestStop is asynchronous. The graph can be torn down immediately after stop and the
+    // device thread may still be inside AudioNodeImpl::render; close joins the stream thread so
+    // no callback can read nodes or buffers that are being released.
+    mAudioStream->close();
   }
 }
 

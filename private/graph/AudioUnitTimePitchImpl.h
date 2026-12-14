@@ -24,6 +24,7 @@
 
 #include <atomic>
 #include <memory>
+#include <mutex>
 
 namespace coral {
 
@@ -165,6 +166,12 @@ private:
   class Impl;
 
   std::unique_ptr<Impl> mImpl;
+  /**
+   * Serializes the render callback against preparation and destruction. The device thread can
+   * still be inside a block while the graph rebuilds or releases the unit; letting the old
+   * implementation's buffers go at that point reads freed memory.
+   */
+  mutable std::recursive_mutex mRenderMutex;
 
   /**
    * The bypass state of the audio unit.
