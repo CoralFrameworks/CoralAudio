@@ -645,6 +645,10 @@ void AudioUnitTimePitchImpl::prepareBeforeRendering() {
   }
   mImpl = std::make_unique<Impl>();
   mImpl->init(format.value(), std::max<AudioFrameCount>(mMaxRenderFrames, 1));
+  if (format->getSampleRate() > 0.0) {
+    setLatencyUs(static_cast<uint64_t>(std::llround(
+      static_cast<double>(mImpl->mFftSize) * 1000000.0 / format->getSampleRate())));
+  }
   mImpl->mActiveHop = mImpl->hopFor(getOverlap());
   mImpl->mPendingHop = mImpl->mActiveHop;
   mImpl->mCurrentRate = std::clamp(getRate(), kMinRate, kMaxRate);
@@ -711,6 +715,10 @@ void AudioUnitTimePitchImpl::renderBlock(const AudioBufferList* const* inputs,
     return;
   }
   const std::lock_guard<std::recursive_mutex> lock(mRenderMutex);
+  // Every render block must contain defined samples. The algorithm can return early while its
+  // analysis window is warming up or when the upstream buffer is short; leaving the rest of the
+  // caller's buffer stale is heard as a click.
+  AudioGraphUtils::silenceFloatBufferList(*outputData, numFrames);
 
   if (resetRequested.exchange(false, std::memory_order_acq_rel) && mImpl != nullptr) {
     // The bypass state changed since the previous block: clear the analysis FIFOs and phase state
