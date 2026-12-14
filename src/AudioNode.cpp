@@ -92,6 +92,10 @@ uint64_t AudioNode::latency() const {
   return impl->getLatency();
 }
 
+uint64_t AudioNode::latencyUs() const {
+  return impl->getLatencyUs();
+}
+
 uint64_t AudioNode::outputPresentationLatency() const {
   return impl->getOutputPresentationLatency();
 }

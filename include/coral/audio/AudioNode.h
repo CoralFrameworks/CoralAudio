@@ -182,6 +182,12 @@ public:
   [[nodiscard]] uint64_t latency() const;
 
   /**
+   * The same processing latency in microseconds. Nodes whose latency is below one second report
+   * a useful value here instead of rounding to zero.
+   */
+  [[nodiscard]] uint64_t latencyUs() const;
+
+  /**
    * Returns the maximum render pipeline latency downstream of the node, in seconds.
    *
    * @discussion

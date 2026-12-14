@@ -32,6 +32,7 @@ namespace coral {
 
 AudioNodeImpl::AudioNodeImpl()
   : mLatency(0),
+    mLatencyUs(0),
     mOutputPresentationLatency(0) {
 }
 

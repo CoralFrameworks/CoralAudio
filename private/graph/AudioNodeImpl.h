@@ -168,6 +168,15 @@ public:
     return mLatency;
   }
 
+  [[nodiscard]] uint64_t getLatencyUs() const {
+    return mLatencyUs;
+  }
+
+  void setLatencyUs(const uint64_t latencyUs) {
+    mLatencyUs = latencyUs;
+    mLatency = latencyUs / 1000000;
+  }
+
   [[nodiscard]] uint64_t getOutputPresentationLatency() const {
     return mOutputPresentationLatency;
   }
@@ -410,6 +419,8 @@ protected:
   std::optional<AudioTime> mLastRenderTime;
   //!< The processing latency of the node, in seconds.
   uint64_t mLatency;
+  //!< The processing latency in microseconds.
+  uint64_t mLatencyUs;
   //!< The maximum render pipeline latency downstream of the node, in seconds.
   uint64_t mOutputPresentationLatency;
 
