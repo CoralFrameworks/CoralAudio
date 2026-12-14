@@ -55,7 +55,7 @@ class BuiltinStreamFactory final : public AudioStreamFactory {
     return nullptr;
   }
 };
-} // namespace
+} // namespace anonymous
 
 std::unique_ptr<AudioStreamFactory> CreateBuiltinAudioStreamFactory() {
   return std::make_unique<BuiltinStreamFactory>();

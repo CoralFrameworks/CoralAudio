@@ -30,7 +30,7 @@ std::shared_ptr<AudioPlaybackCoordinator> lockCoordinator(const std::weak_ptr<Au
   return weak.lock();
 }
 
-} // namespace
+} // namespace anonymous
 
 class AudioPlaybackCoordinator::SessionBridge final : public AudioSessionListener {
   public:

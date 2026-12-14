@@ -104,7 +104,7 @@ class EventDispatcher {
   std::thread mThread;
 };
 
-} // namespace
+} // namespace anonymous
 
 class AudioSession::Impl : public std::enable_shared_from_this<AudioSession::Impl> {
   public:

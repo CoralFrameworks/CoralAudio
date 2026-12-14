@@ -345,7 +345,7 @@ void postToBackend(const std::shared_ptr<CallbackGate>& gate, Function function)
   });
 }
 
-} // namespace
+} // namespace anonymous
 
 // =================================================================================================
 //  Backend
