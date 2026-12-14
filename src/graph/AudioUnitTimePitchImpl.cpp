@@ -691,6 +691,12 @@ void AudioUnitTimePitchImpl::renderBlock(const AudioBufferList* const* inputs,
   if (outputData == nullptr || numFrames == 0) {
     return;
   }
+
+  if (resetRequested.exchange(false, std::memory_order_acq_rel) && mImpl != nullptr) {
+    // The bypass state changed since the previous block: clear the analysis FIFOs and phase state
+    // before the new mode reads them.
+    mImpl->reset();
+  }
   const auto* input = numInputs > 0 ? inputs[0] : nullptr;
   if (input == nullptr) {
     return;
@@ -821,5 +827,4 @@ void AudioUnitTimePitchImpl::renderBlock(const AudioBufferList* const* inputs,
 }
 
 } // namespace coral
-
 

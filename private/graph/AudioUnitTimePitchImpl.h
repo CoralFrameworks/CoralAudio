@@ -64,7 +64,12 @@ public:
    * @param newBypass the new bypass state
    */
   void setBypass(const bool newBypass) {
-    bypass.store(newBypass, std::memory_order_relaxed);
+    if (bypass.exchange(newBypass, std::memory_order_acq_rel) != newBypass) {
+      // Leaving or entering bypass changes the input-frames-per-output-block contract. The
+      // vocoder state was built for the previous mode, so ask the render thread to reset it before
+      // the next block instead of switching mid-window.
+      resetRequested.store(true, std::memory_order_release);
+    }
   }
 
   /**
@@ -167,6 +172,7 @@ private:
    * If true, the audio unit bypasses audio processing.
    */
   std::atomic_bool bypass{ false };
+  std::atomic_bool resetRequested{ false };
 
   //!< Pitch shift, in cents.
   std::atomic<float> pitch{ 0.0f };
