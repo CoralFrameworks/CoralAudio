@@ -41,4 +41,12 @@ void AudioUnitVarispeed::setRate(const float newRate) {
   impl->asVarispeedImpl()->setRate(std::clamp(newRate, 0.25f, 4.0f));
 }
 
+void AudioUnitVarispeed::setPitchPreserving(const bool pitchPreserving) {
+  impl->asVarispeedImpl()->setPitchPreserving(pitchPreserving);
+}
+
+bool AudioUnitVarispeed::isPitchPreserving() const {
+  return impl->asVarispeedImpl()->isPitchPreserving();
+}
+
 } // namespace coral

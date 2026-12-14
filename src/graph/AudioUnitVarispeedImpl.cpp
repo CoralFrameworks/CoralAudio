@@ -44,6 +44,14 @@ void AudioUnitVarispeedImpl::setRate(const float newRate) {
   mRateChanged.store(true, std::memory_order_release);
 }
 
+void AudioUnitVarispeedImpl::setPitchPreserving(const bool pitchPreserving) {
+  if (mPitchPreserving.exchange(pitchPreserving, std::memory_order_acq_rel) == pitchPreserving) {
+    return;
+  }
+  // The stream belongs to the render thread, so the mode change is applied with the next block.
+  mRateChanged.store(true, std::memory_order_release);
+}
+
 AudioFrameCount AudioUnitVarispeedImpl::inputFramesForBlock(const AudioFrameCount frames) const {
   // A bypassed unit passes its input through untouched, so it consumes exactly the block it
   // renders, whatever the rate says.
@@ -89,7 +97,14 @@ void AudioUnitVarispeedImpl::applyPendingRate() {
   if (mSonic == nullptr || !mRateChanged.exchange(false, std::memory_order_acq_rel)) {
     return;
   }
-  sonicSetRate(mSonic, getRate());
+  if (isPitchPreserving()) {
+    // Sonic's speed control is time-domain and keeps the pitch; the rate control resamples.
+    sonicSetSpeed(mSonic, getRate());
+    sonicSetRate(mSonic, 1.0f);
+  } else {
+    sonicSetSpeed(mSonic, 1.0f);
+    sonicSetRate(mSonic, getRate());
+  }
 }
 
 void AudioUnitVarispeedImpl::initWithInputFormat(const AudioFormat& format) {
@@ -113,10 +128,12 @@ void AudioUnitVarispeedImpl::initWithInputFormat(const AudioFormat& format) {
     return;
   }
 
-  // Only the rate is used: it resamples the input, so the speed and the pitch change together.
-  sonicSetSpeed(mSonic, 1.0f);
+  const bool pitchPreserving = isPitchPreserving();
+  // Varispeed resamples, so speed and pitch move together. Pitch-preserving mode uses Sonic's
+  // time-domain speed instead and leaves the resampler at 1.0.
+  sonicSetSpeed(mSonic, pitchPreserving ? getRate() : 1.0f);
   sonicSetPitch(mSonic, 1.0f);
-  sonicSetRate(mSonic, getRate());
+  sonicSetRate(mSonic, pitchPreserving ? 1.0f : getRate());
   sonicFlushStream(mSonic);
   mRateChanged.store(false, std::memory_order_release);
 

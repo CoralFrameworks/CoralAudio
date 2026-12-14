@@ -85,6 +85,12 @@ public:
    */
   void setRate(float newRate);
 
+  void setPitchPreserving(bool pitchPreserving);
+
+  [[nodiscard]] bool isPitchPreserving() const {
+    return mPitchPreserving.load(std::memory_order_relaxed);
+  }
+
   AudioUnitVarispeedImpl* asVarispeedImpl() override {
     return this;
   }
@@ -140,6 +146,8 @@ private:
   std::atomic<float> rate{ 1.0f };
   //!< Set by the setter and consumed by the render thread, so the setter stays lock free.
   std::atomic_bool mRateChanged{ false };
+  //!< When true, Sonic's time-domain speed control preserves pitch instead of resampling.
+  std::atomic_bool mPitchPreserving{ false };
 
   sonicStream mSonic = nullptr;
   //!< The bypass flag of the owning node, or null when there is none.

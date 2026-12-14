@@ -62,6 +62,17 @@ public:
    * Unit:       Generic
    */
   void setRate(float newRate);
+
+  /**
+   * Switches between varispeed and pitch-preserving time stretching.
+   *
+   * With pitch preservation the rate is applied by Sonic's time-domain speed control, so the
+   * pitch stays at the input pitch. The default is false, which is the resampling behavior above.
+   */
+  void setPitchPreserving(bool pitchPreserving);
+
+  /** Whether the unit is using pitch-preserving time stretching. */
+  [[nodiscard]] bool isPitchPreserving() const;
 };
 
 } // namespace coral
