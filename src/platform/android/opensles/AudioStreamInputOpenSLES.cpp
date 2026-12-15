@@ -327,10 +327,9 @@ Result AudioStreamInputOpenSLES::updateServiceFrameCounter() {
   Result result = Result::OK;
   // Avoid deadlock if another thread is trying to stop or close this stream
   // and this is being called from a callback.
-  if (mLock.try_lock()) {
-
+  std::unique_lock<std::mutex> lock(mLock, std::try_to_lock);
+  if (lock.owns_lock()) {
     if (mRecordInterface == nullptr) {
-      mLock.unlock();
       return Result::ErrorNull;
     }
     SLmillisecond msec = 0;
@@ -343,7 +342,6 @@ Result AudioStreamInputOpenSLES::updateServiceFrameCounter() {
     } else {
       mPositionMillis.update32((int32_t)msec);
     }
-    mLock.unlock();
   }
   return result;
 }

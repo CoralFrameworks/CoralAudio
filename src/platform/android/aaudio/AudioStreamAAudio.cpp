@@ -20,6 +20,7 @@
 #include "AAudioLoader.h"
 #include "platform/android/QuirksManager.h"
 #include "platform/android/Utilities.h"
+#include "private/common/ScopedLockRelease.h"
 
 #include <coral/audio/AudioUtils.h>
 
@@ -566,7 +567,7 @@ Result AudioStreamAAudio::waitForStateChange(StreamState currentState, StreamSta
   aaudio_result_t result = AAUDIO_OK;
   int64_t timeLeftNanos = timeoutNanoseconds;
 
-  mLock.lock();
+  std::unique_lock<std::mutex> lock(mLock);
   while (true) {
     // Do we still have an AAudio stream? If not then stream must have been
     // closed.
@@ -609,17 +610,18 @@ Result AudioStreamAAudio::waitForStateChange(StreamState currentState, StreamSta
       break;
     }
 
-    // No change yet so sleep.
-    mLock.unlock(); // Don't sleep while locked.
-    if (sleepTimeNanos > timeLeftNanos) {
-      sleepTimeNanos = timeLeftNanos; // last little bit
+    // No change yet so sleep. The guard restores the lock even if the sleep path leaves by
+    // an exception, so the state check and the next wait stay serialized.
+    {
+      ScopedLockRelease release(lock);
+      if (sleepTimeNanos > timeLeftNanos) {
+        sleepTimeNanos = timeLeftNanos; // last little bit
+      }
+      AudioUtils::sleepForNanos(sleepTimeNanos);
     }
-    AudioUtils::sleepForNanos(sleepTimeNanos);
     timeLeftNanos -= sleepTimeNanos;
-    mLock.lock();
   }
 
-  mLock.unlock();
   return outResult;
 }
 

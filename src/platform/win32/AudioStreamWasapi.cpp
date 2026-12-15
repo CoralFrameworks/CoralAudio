@@ -16,6 +16,8 @@
 
 #include "AudioStreamWasapi.h"
 
+#include "private/common/ScopedLockRelease.h"
+
 #include <coral/audio/AudioUtils.h>
 
 #include <coral/core/event/EventLooper.h>
@@ -1282,8 +1284,10 @@ void AudioStreamWasapi::pumpRender() {
     UINT32 padding = 0;
     const HRESULT paddingResult = mAudioClient->GetCurrentPadding(&padding);
     if (FAILED(paddingResult)) {
-      lock.unlock();
-      reportDeviceError(resultFromHresult(paddingResult), "GetCurrentPadding");
+      {
+        ScopedLockRelease release(lock);
+        reportDeviceError(resultFromHresult(paddingResult), "GetCurrentPadding");
+      }
       return;
     }
     frames = mDeviceBufferFrames > padding ? mDeviceBufferFrames - padding : 0;
@@ -1295,8 +1299,10 @@ void AudioStreamWasapi::pumpRender() {
   BYTE* data = nullptr;
   HRESULT hr = mRenderClient->GetBuffer(frames, &data);
   if (FAILED(hr)) {
-    lock.unlock();
-    reportDeviceError(resultFromHresult(hr), "IAudioRenderClient::GetBuffer");
+    {
+      ScopedLockRelease release(lock);
+      reportDeviceError(resultFromHresult(hr), "IAudioRenderClient::GetBuffer");
+    }
     return;
   }
 
@@ -1316,25 +1322,26 @@ void AudioStreamWasapi::pumpRender() {
     const uint32_t chunkFrames = callbackChunkFrames(frames);
     const size_t bytesPerFrame = getBytesPerFrame();
     const auto generation = mClientGeneration.load(std::memory_order_acquire);
-    lock.unlock();
-    if (isDataCallbackEnabled()) {
-      for (uint32_t offset = 0; offset < frames; offset += chunkFrames) {
-        const uint32_t chunk = std::min(chunkFrames, frames - offset);
-        const DataCallbackResult callbackResult =
-          fireDataCallback(data + static_cast<size_t>(offset) * bytesPerFrame, chunk);
-        if (callbackResult == DataCallbackResult::Stop) {
-          // Hand the buffer back as silence: releasing stale audio would repeat the last
-          // period of whatever the callback had produced before it stopped.
-          releaseFlags = AUDCLNT_BUFFERFLAGS_SILENT;
-          stopRequested = true;
-          break;
+    {
+      ScopedLockRelease release(lock);
+      if (isDataCallbackEnabled()) {
+        for (uint32_t offset = 0; offset < frames; offset += chunkFrames) {
+          const uint32_t chunk = std::min(chunkFrames, frames - offset);
+          const DataCallbackResult callbackResult =
+            fireDataCallback(data + static_cast<size_t>(offset) * bytesPerFrame, chunk);
+          if (callbackResult == DataCallbackResult::Stop) {
+            // Hand the buffer back as silence: releasing stale audio would repeat the last
+            // period of whatever the callback had produced before it stopped.
+            releaseFlags = AUDCLNT_BUFFERFLAGS_SILENT;
+            stopRequested = true;
+            break;
+          }
         }
+        mFramesWritten.fetch_add(frames);
+      } else {
+        releaseFlags = AUDCLNT_BUFFERFLAGS_SILENT;
       }
-      mFramesWritten.fetch_add(frames);
-    } else {
-      releaseFlags = AUDCLNT_BUFFERFLAGS_SILENT;
     }
-    lock.lock();
     if (mRenderClient == nullptr ||
         mClientGeneration.load(std::memory_order_acquire) != generation) {
       // The stream was closed or released from inside the callback. `frames` describes the
@@ -1362,8 +1369,10 @@ void AudioStreamWasapi::pumpRender() {
 
   hr = mRenderClient->ReleaseBuffer(frames, releaseFlags);
   if (FAILED(hr)) {
-    lock.unlock();
-    reportDeviceError(resultFromHresult(hr), "IAudioRenderClient::ReleaseBuffer");
+    {
+      ScopedLockRelease release(lock);
+      reportDeviceError(resultFromHresult(hr), "IAudioRenderClient::ReleaseBuffer");
+    }
     return;
   }
 
@@ -1373,20 +1382,21 @@ void AudioStreamWasapi::pumpRender() {
     mFramesRead.fetch_add(static_cast<int64_t>(frames));
   }
 
-  lock.unlock();
-
-  if (stopRequested) {
-    // Ask for the stop from this thread. The pump has already been told not to
-    // reschedule itself, because the state is no longer Started.
-    setState(StreamState::Stopping);
-    std::shared_ptr<EventHandler> handler;
-    {
-      std::lock_guard<std::mutex> stateLock(mLock);
-      handler = mHandler;
-    }
-    if (handler != nullptr && !handler->sendEmptyMessage(MSG_STOP)) {
-      // The queue is gone, so nothing will move the state machine: settle it here.
-      setState(StreamState::Stopped);
+  {
+    ScopedLockRelease release(lock);
+    if (stopRequested) {
+      // Ask for the stop from this thread. The pump has already been told not to
+      // reschedule itself, because the state is no longer Started.
+      setState(StreamState::Stopping);
+      std::shared_ptr<EventHandler> handler;
+      {
+        std::lock_guard<std::mutex> stateLock(mLock);
+        handler = mHandler;
+      }
+      if (handler != nullptr && !handler->sendEmptyMessage(MSG_STOP)) {
+        // The queue is gone, so nothing will move the state machine: settle it here.
+        setState(StreamState::Stopped);
+      }
     }
   }
 }
@@ -1412,8 +1422,10 @@ void AudioStreamWasapi::pumpCapture() {
     DWORD flags = 0;
     hr = mCaptureClient->GetBuffer(&data, &frames, &flags, nullptr, nullptr);
     if (FAILED(hr)) {
-      lock.unlock();
-      reportDeviceError(resultFromHresult(hr), "IAudioCaptureClient::GetBuffer");
+      {
+        ScopedLockRelease release(lock);
+        reportDeviceError(resultFromHresult(hr), "IAudioCaptureClient::GetBuffer");
+      }
       return;
     }
 
@@ -1453,19 +1465,20 @@ void AudioStreamWasapi::pumpCapture() {
     if (isCallbackMode()) {
       bool consumed = false;
       const auto generation = mClientGeneration.load(std::memory_order_acquire);
-      lock.unlock();
-      if (isDataCallbackEnabled()) {
-        for (uint32_t offset = 0; offset < frames; offset += chunkFrames) {
-          const uint32_t chunk = std::min(chunkFrames, frames - offset);
-          if (fireDataCallback(data + static_cast<size_t>(offset) * bytesPerFrame, chunk) ==
-              DataCallbackResult::Stop) {
-            stopRequested = true;
-            break;
+      {
+        ScopedLockRelease release(lock);
+        if (isDataCallbackEnabled()) {
+          for (uint32_t offset = 0; offset < frames; offset += chunkFrames) {
+            const uint32_t chunk = std::min(chunkFrames, frames - offset);
+            if (fireDataCallback(data + static_cast<size_t>(offset) * bytesPerFrame, chunk) ==
+                DataCallbackResult::Stop) {
+              stopRequested = true;
+              break;
+            }
           }
+          consumed = true;
         }
-        consumed = true;
       }
-      lock.lock();
       if (mCaptureClient == nullptr ||
           mClientGeneration.load(std::memory_order_acquire) != generation) {
         // The stream was closed or released from inside the callback, so the packet belongs
@@ -1511,8 +1524,10 @@ void AudioStreamWasapi::pumpCapture() {
   }
 
   if (FAILED(hr)) {
-    lock.unlock();
-    reportDeviceError(resultFromHresult(hr), "IAudioCaptureClient::GetNextPacketSize");
+    {
+      ScopedLockRelease release(lock);
+      reportDeviceError(resultFromHresult(hr), "IAudioCaptureClient::GetNextPacketSize");
+    }
   }
 }
 
@@ -1683,29 +1698,30 @@ OpResult<uint32_t> AudioStreamWasapi::write(const void* buffer,
   const int64_t deadline = startedAt + std::max<int64_t>(timeoutNanoseconds, 0);
 
   uint32_t written = 0;
-  std::unique_lock<std::mutex> lock(mBufferLock);
-  while (written < numFrames) {
-    const size_t accepted =
-      pushToRingBuffer(source + static_cast<size_t>(written) * bytesPerFrame, numFrames - written);
-    if (accepted > 0) {
-      written += static_cast<uint32_t>(accepted);
-      continue;
-    }
+  {
+    std::unique_lock<std::mutex> lock(mBufferLock);
+    while (written < numFrames) {
+      const size_t accepted =
+        pushToRingBuffer(source + static_cast<size_t>(written) * bytesPerFrame, numFrames - written);
+      if (accepted > 0) {
+        written += static_cast<uint32_t>(accepted);
+        continue;
+      }
 
-    if (timeoutNanoseconds <= 0 || mState.load() != StreamState::Started) {
-      break;
+      if (timeoutNanoseconds <= 0 || mState.load() != StreamState::Started) {
+        break;
+      }
+      const int64_t remaining = deadline - AudioUtils::getNanoseconds();
+      if (remaining <= 0) {
+        break;
+      }
+      // The device drains the buffer on its own thread and signals this. The predicate is what
+      // keeps a signal that arrives between the attempt above and the wait from being missed,
+      // which would otherwise cost the caller the rest of its timeout.
+      mBufferSpaceAvailable.wait_for(lock, std::chrono::nanoseconds(remaining),
+        [this] { return mRingBuffer.space() > 0; });
     }
-    const int64_t remaining = deadline - AudioUtils::getNanoseconds();
-    if (remaining <= 0) {
-      break;
-    }
-    // The device drains the buffer on its own thread and signals this. The predicate is what
-    // keeps a signal that arrives between the attempt above and the wait from being missed,
-    // which would otherwise cost the caller the rest of its timeout.
-    mBufferSpaceAvailable.wait_for(lock, std::chrono::nanoseconds(remaining),
-      [this] { return mRingBuffer.space() > 0; });
   }
-  lock.unlock();
 
   if (written > 0) {
     // The frames the application handed over are what `getFramesWritten()` reports on a
@@ -1739,29 +1755,30 @@ OpResult<uint32_t> AudioStreamWasapi::read(void* buffer,
   const int64_t deadline = startedAt + std::max<int64_t>(timeoutNanoseconds, 0);
 
   uint32_t framesRead = 0;
-  std::unique_lock<std::mutex> lock(mBufferLock);
-  while (framesRead < numFrames) {
-    const size_t got =
-      popFromRingBuffer(destination + static_cast<size_t>(framesRead) * bytesPerFrame, numFrames - framesRead);
-    if (got > 0) {
-      framesRead += static_cast<uint32_t>(got);
-      continue;
-    }
+  {
+    std::unique_lock<std::mutex> lock(mBufferLock);
+    while (framesRead < numFrames) {
+      const size_t got =
+        popFromRingBuffer(destination + static_cast<size_t>(framesRead) * bytesPerFrame, numFrames - framesRead);
+      if (got > 0) {
+        framesRead += static_cast<uint32_t>(got);
+        continue;
+      }
 
-    if (timeoutNanoseconds <= 0 || mState.load() != StreamState::Started) {
-      break;
+      if (timeoutNanoseconds <= 0 || mState.load() != StreamState::Started) {
+        break;
+      }
+      const int64_t remaining = deadline - AudioUtils::getNanoseconds();
+      if (remaining <= 0) {
+        break;
+      }
+      // The device fills the buffer on its own thread and signals this. The predicate is what
+      // keeps a signal that arrives between the attempt above and the wait from being missed,
+      // which would otherwise cost the caller the rest of its timeout.
+      mBufferDataAvailable.wait_for(lock, std::chrono::nanoseconds(remaining),
+        [this] { return mRingBuffer.available() > 0; });
     }
-    const int64_t remaining = deadline - AudioUtils::getNanoseconds();
-    if (remaining <= 0) {
-      break;
-    }
-    // The device fills the buffer on its own thread and signals this. The predicate is what
-    // keeps a signal that arrives between the attempt above and the wait from being missed,
-    // which would otherwise cost the caller the rest of its timeout.
-    mBufferDataAvailable.wait_for(lock, std::chrono::nanoseconds(remaining),
-      [this] { return mRingBuffer.available() > 0; });
   }
-  lock.unlock();
 
   if (framesRead > 0) {
     mFramesRead.fetch_add(framesRead);

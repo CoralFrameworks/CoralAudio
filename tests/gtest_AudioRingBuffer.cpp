@@ -17,11 +17,14 @@
 #include <gtest/gtest.h>
 
 #include "private/common/AudioRingBuffer.h"
+#include "private/common/ScopedLockRelease.h"
 
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <random>
+#include <shared_mutex>
 #include <vector>
 
 using namespace coral;
@@ -600,4 +603,26 @@ TEST(AudioRingBufferDiscard, Wraparound) {
   std::vector<float> out(8, 0.f);
   ASSERT_EQ(rb.read(out.data(), out.size()), out.size());
   EXPECT_EQ(out, (std::vector<float>{5.f, 6.f, 7.f, 10.f, 11.f, 12.f, 13.f, 14.f}));
+}
+
+TEST(ScopedLockRelease, RestoresUniqueAndSharedLocks) {
+  std::mutex exclusive;
+  std::unique_lock<std::mutex> exclusiveLock(exclusive);
+  {
+    ScopedLockRelease release(exclusiveLock);
+    EXPECT_FALSE(exclusiveLock.owns_lock());
+    std::unique_lock<std::mutex> other(exclusive, std::try_to_lock);
+    EXPECT_TRUE(other.owns_lock());
+  }
+  EXPECT_TRUE(exclusiveLock.owns_lock());
+
+  std::shared_mutex shared;
+  std::shared_lock<std::shared_mutex> sharedLock(shared);
+  {
+    ScopedLockRelease release(sharedLock);
+    EXPECT_FALSE(sharedLock.owns_lock());
+    std::unique_lock<std::shared_mutex> other(shared, std::try_to_lock);
+    EXPECT_TRUE(other.owns_lock());
+  }
+  EXPECT_TRUE(sharedLock.owns_lock());
 }

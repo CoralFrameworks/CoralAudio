@@ -1096,27 +1096,28 @@ OpResult<uint32_t> AudioStreamAlsa::write(const void* buffer,
   const int64_t deadline = AudioUtils::getNanoseconds() + std::max<int64_t>(timeoutNanoseconds, 0);
 
   uint32_t written = 0;
-  std::unique_lock<std::mutex> lock(mBufferLock);
-  while (written < numFrames) {
-    const size_t accepted =
-      pushToRingBuffer(source + static_cast<size_t>(written) * bytesPerFrame, numFrames - written);
-    if (accepted > 0) {
-      written += static_cast<uint32_t>(accepted);
-      continue;
-    }
+  {
+    std::unique_lock<std::mutex> lock(mBufferLock);
+    while (written < numFrames) {
+      const size_t accepted =
+        pushToRingBuffer(source + static_cast<size_t>(written) * bytesPerFrame, numFrames - written);
+      if (accepted > 0) {
+        written += static_cast<uint32_t>(accepted);
+        continue;
+      }
 
-    if (timeoutNanoseconds <= 0 || mState.load() != StreamState::Started) {
-      break;
+      if (timeoutNanoseconds <= 0 || mState.load() != StreamState::Started) {
+        break;
+      }
+      const int64_t remaining = deadline - AudioUtils::getNanoseconds();
+      if (remaining <= 0) {
+        break;
+      }
+      mBufferSpaceAvailable.wait_for(lock, std::chrono::nanoseconds(remaining), [this] {
+        return mRingBuffer.space() > 0 || mState.load() != StreamState::Started;
+      });
     }
-    const int64_t remaining = deadline - AudioUtils::getNanoseconds();
-    if (remaining <= 0) {
-      break;
-    }
-    mBufferSpaceAvailable.wait_for(lock, std::chrono::nanoseconds(remaining), [this] {
-      return mRingBuffer.space() > 0 || mState.load() != StreamState::Started;
-    });
   }
-  lock.unlock();
 
   if (written > 0) {
     mFramesWritten.fetch_add(written);
@@ -1146,27 +1147,28 @@ OpResult<uint32_t> AudioStreamAlsa::read(void* buffer,
   const int64_t deadline = AudioUtils::getNanoseconds() + std::max<int64_t>(timeoutNanoseconds, 0);
 
   uint32_t framesRead = 0;
-  std::unique_lock<std::mutex> lock(mBufferLock);
-  while (framesRead < numFrames) {
-    const size_t received =
-      popFromRingBuffer(destination + static_cast<size_t>(framesRead) * bytesPerFrame, numFrames - framesRead);
-    if (received > 0) {
-      framesRead += static_cast<uint32_t>(received);
-      continue;
-    }
+  {
+    std::unique_lock<std::mutex> lock(mBufferLock);
+    while (framesRead < numFrames) {
+      const size_t received =
+        popFromRingBuffer(destination + static_cast<size_t>(framesRead) * bytesPerFrame, numFrames - framesRead);
+      if (received > 0) {
+        framesRead += static_cast<uint32_t>(received);
+        continue;
+      }
 
-    if (timeoutNanoseconds <= 0 || mState.load() != StreamState::Started) {
-      break;
+      if (timeoutNanoseconds <= 0 || mState.load() != StreamState::Started) {
+        break;
+      }
+      const int64_t remaining = deadline - AudioUtils::getNanoseconds();
+      if (remaining <= 0) {
+        break;
+      }
+      mBufferDataAvailable.wait_for(lock, std::chrono::nanoseconds(remaining), [this] {
+        return mRingBuffer.available() > 0 || mState.load() != StreamState::Started;
+      });
     }
-    const int64_t remaining = deadline - AudioUtils::getNanoseconds();
-    if (remaining <= 0) {
-      break;
-    }
-    mBufferDataAvailable.wait_for(lock, std::chrono::nanoseconds(remaining), [this] {
-      return mRingBuffer.available() > 0 || mState.load() != StreamState::Started;
-    });
   }
-  lock.unlock();
 
   if (framesRead > 0) {
     mFramesRead.fetch_add(framesRead);

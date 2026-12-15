@@ -256,16 +256,14 @@ Result AudioStreamOutputOpenSLES::setPlayStateLocked(SLuint32 newState) {
 }
 
 Result AudioStreamOutputOpenSLES::requestStart() {
-  mLock.lock();
+  std::lock_guard<std::mutex> lock(mLock);
   auto initialState = getState();
   switch (initialState) {
     case StreamState::Starting:
     case StreamState::Started: {
-      mLock.unlock();
       return Result::OK;
     }
     case StreamState::Closed: {
-      mLock.unlock();
       return Result::ErrorClosed;
     }
     default:
@@ -288,7 +286,6 @@ Result AudioStreamOutputOpenSLES::requestStart() {
         MINILOG_WARN("Failed to flush the stream. Error {}", convertToText(flush()));
       }
       setState(initialState);
-      mLock.unlock();
       return Result::ErrorClosed;
     }
   }
@@ -296,10 +293,8 @@ Result AudioStreamOutputOpenSLES::requestStart() {
   Result result = setPlayStateLocked(SL_PLAYSTATE_PLAYING);
   if (result == Result::OK) {
     setState(StreamState::Started);
-    mLock.unlock();
   } else {
     setState(initialState);
-    mLock.unlock();
   }
   return result;
 }
@@ -426,10 +421,9 @@ Result AudioStreamOutputOpenSLES::updateServiceFrameCounter() {
   Result result = Result::OK;
   // Avoid deadlock if another thread is trying to stop or close this stream
   // and this is being called from a callback.
-  if (mLock.try_lock()) {
-
+  std::unique_lock<std::mutex> lock(mLock, std::try_to_lock);
+  if (lock.owns_lock()) {
     if (mPlayInterface == nullptr) {
-      mLock.unlock();
       return Result::ErrorNull;
     }
     SLmillisecond msec = 0;
@@ -441,7 +435,6 @@ Result AudioStreamOutputOpenSLES::updateServiceFrameCounter() {
     } else {
       mPositionMillis.update32((int32_t)msec);
     }
-    mLock.unlock();
   }
   return result;
 }
