@@ -483,6 +483,7 @@ bool AudioPlayerImpl::initAudioStream(Error* error) {
   auto builder = AudioStreamBuilder();
   const auto result =
     builder.setDirection(Direction::Render)
+           .setDeviceId(mOutputDeviceId)
            .setChannelCount(format->getChannelCount())
            .setSampleRate(static_cast<uint64_t>(format->getSampleRate()))
            .setFormat(AudioSampleFormat::kInt16)

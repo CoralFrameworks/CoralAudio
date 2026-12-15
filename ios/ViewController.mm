@@ -62,7 +62,7 @@ std::unique_ptr<AudioPCMBuffer> makeToneBuffer() {
   return buffer;
 }
 
-} // namespace
+} // namespace anonymous
 
 @interface ViewController ()
 - (void)handleInterruptionBegan:(NSInteger)type;

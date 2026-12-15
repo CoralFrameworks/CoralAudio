@@ -27,6 +27,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace coral {
@@ -50,6 +51,9 @@ public:
   ~AudioOutputNodeImpl() override;
 
   void setOutputFormat(const AudioFormat& format);
+
+  void setDeviceId(const std::string& deviceId) { mDeviceId = deviceId; }
+  [[nodiscard]] const std::string& getDeviceId() const { return mDeviceId; }
 
   int64_t getPresentationLatency() const {
     return mPresentationLatency.load(std::memory_order_relaxed);
@@ -117,6 +121,8 @@ private:
 
   //!< The output audio stream to playback audio data to platform system.
   std::shared_ptr<AudioStream> mAudioStream;
+  //!< The platform render endpoint id; empty selects the platform default.
+  std::string mDeviceId;
   //!< The output format of the AudioStream or the manual render format.
   std::optional<AudioFormat> mAudioFormat;
   //!< The format the register graph renders in: standard deinterleaved float.

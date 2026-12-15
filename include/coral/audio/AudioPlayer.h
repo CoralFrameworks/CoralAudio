@@ -63,6 +63,18 @@ public:
   void setDelegate(std::unique_ptr<Delegate> delegate);
 
   /**
+   * Selects the render endpoint to play through.
+   *
+   * @param deviceId An id from `enumerateAudioOutputDevices()`; an empty string selects the platform
+   *                 default. The selection applies when `prepareToPlay()` opens the stream, so set
+   *                 it before preparing.
+   */
+  void setOutputDevice(const std::string& deviceId);
+
+  /** The render endpoint selected for the next prepare; empty means platform default. */
+  [[nodiscard]] std::string getOutputDevice() const;
+
+  /**
    * Get ready to play the sound. This happens automatically on play.
    * @return true on success and false on failure.
    */
@@ -236,6 +248,7 @@ protected:
   std::atomic<Status> mStatus;
 
   std::string mUrl;
+  std::string mOutputDeviceId;
   std::unique_ptr<Delegate> mDelegate;
 
   uint32_t mNumberOfChannels;

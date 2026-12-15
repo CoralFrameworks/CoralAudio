@@ -52,6 +52,14 @@ void AudioPlayer::setDelegate(std::unique_ptr<Delegate> delegate) {
   }
 }
 
+void AudioPlayer::setOutputDevice(const std::string& deviceId) {
+  mOutputDeviceId = deviceId;
+}
+
+std::string AudioPlayer::getOutputDevice() const {
+  return mOutputDeviceId;
+}
+
 bool AudioPlayer::prepareToPlay() {
   if (mStatus == Status::kPrepared) {
     return true;

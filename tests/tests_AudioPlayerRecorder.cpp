@@ -292,11 +292,51 @@ void testRecording() {
   std::filesystem::remove(path, fileError);
 }
 
+void testDeviceSelection() {
+  section("Player and recorder retain their selected endpoints");
+
+  const auto path = std::string(CORAL_ASSETS_DIR) + "/music/music.wav";
+  std::error_code fileError;
+  if (!std::filesystem::exists(path, fileError)) {
+    skip("no asset at " + path);
+  } else {
+    auto player = AudioPlayer::Create(path);
+    if (player == nullptr) {
+      skip("the asset could not be opened");
+    } else {
+      check(player->getOutputDevice().empty(), "an AudioPlayer starts on the platform default endpoint");
+      player->setOutputDevice("coral-player-output");
+      check(player->getOutputDevice() == "coral-player-output",
+            "an AudioPlayer retains its selected output endpoint");
+    }
+  }
+
+  const auto format = AudioFormat::InitWithCommonFormat(AudioSampleFormat::kInt16, kSampleRate,
+    kChannels, true);
+  if (!format.has_value()) {
+    skip("the recording format could not be built");
+    return;
+  }
+  const auto output = (std::filesystem::temp_directory_path() / "coral_recorder_device_test.wav").string();
+  std::filesystem::remove(output, fileError);
+  auto recorder = AudioRecorder::Make(output, MediaFileType::kMediaFileTypeWav, format.value());
+  if (recorder == nullptr) {
+    skip("the recorder could not be created");
+    return;
+  }
+  check(recorder->getInputDevice().empty(), "an AudioRecorder starts on the platform default endpoint");
+  recorder->setInputDevice("coral-recorder-input");
+  check(recorder->getInputDevice() == "coral-recorder-input",
+        "an AudioRecorder retains its selected input endpoint");
+  std::filesystem::remove(output, fileError);
+}
+
 } // namespace anonymous
 
 int main() {
   testPlayback();
   testRecording();
+  testDeviceSelection();
 
   std::printf("\n%d checks, %d failures, %d skipped sections\n", gChecks, gFailures, gSkips);
   return gFailures == 0 ? 0 : 1;

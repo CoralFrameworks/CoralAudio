@@ -22,6 +22,7 @@
 #include <coral/audio/AudioNode.h>
 
 #include <optional>
+#include <string>
 
 namespace coral {
 
@@ -33,6 +34,23 @@ class AudioOutputNodeImpl;
  */
 class AudioIONode : public AudioNode {
 public:
+  /**
+   * Selects the platform endpoint the node opens its hardware stream on.
+   *
+   * @param deviceId An id from `enumerateAudioOutputDevices()` for an output node or
+   *                 `enumerateAudioInputDevices()` for an input node. An empty string selects the
+   *                 platform default endpoint.
+   *
+   * @discussion The selection applies the next time the engine prepares the node's stream, so call
+   * it before starting the engine (or stop and start the engine again). Changing it while the stream
+   * is running does not move the already-open stream. A platform backend that does not support
+   * endpoint selection keeps using its default route.
+   */
+  virtual void setDeviceId(const std::string& deviceId) = 0;
+
+  /** The endpoint the node will use when it next opens its stream; empty means platform default. */
+  [[nodiscard]] virtual const std::string& getDeviceId() const = 0;
+
   /**
    * Returns the presentation or hardware latency, applicable when the engine is
    * rendering to/from an audio device.
@@ -70,6 +88,9 @@ protected:
 class AudioInputNode : public AudioIONode, public AudioMixing {
   friend class AudioEngineImpl;
 public:
+  void setDeviceId(const std::string& deviceId) override;
+  [[nodiscard]] const std::string& getDeviceId() const override;
+
   int64_t getPresentationLatency() const override;
 
   /**
@@ -139,6 +160,9 @@ protected:
 class AudioOutputNode : public AudioIONode {
   friend class AudioEngineImpl;
 public:
+  void setDeviceId(const std::string& deviceId) override;
+  [[nodiscard]] const std::string& getDeviceId() const override;
+
   int64_t getPresentationLatency() const override;
 
 protected:

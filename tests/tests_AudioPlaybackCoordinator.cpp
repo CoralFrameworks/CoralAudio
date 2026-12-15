@@ -263,7 +263,7 @@ void testPlaybackCoordinator() {
   AudioEngine::Destroy(engine);
 }
 
-} // namespace
+} // namespace anonymous
 
 int main(int, char**) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);

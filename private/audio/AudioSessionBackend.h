@@ -33,6 +33,7 @@ enum class AudioSessionBackendEventType : uint8_t {
   InterruptionBegan,
   InterruptionEnded,
   RouteChanged,
+  AudioDeviceListChanged,
   SessionDisconnected,
   MediaServicesReset,
 };

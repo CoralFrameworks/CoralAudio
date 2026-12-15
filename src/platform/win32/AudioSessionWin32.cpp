@@ -372,6 +372,7 @@ class AudioSessionWin32Backend final : public AudioSessionBackend {
   void handleDeviceRemoved(const std::wstring& deviceId);
   void handleDeviceStateChanged(const std::wstring& deviceId, DWORD state);
   void handleDevicePropertyChanged(const std::wstring& deviceId);
+  void handleDeviceListChanged();
   void handleDuckNotification(bool ducking);
 
   private:
@@ -518,15 +519,24 @@ class DeviceEventSink final : public IMMNotificationClient {
   HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR deviceId, DWORD newState) override {
     const std::wstring id = deviceId != nullptr ? deviceId : L"";
     postToBackend(mGate,
-            [id, newState](AudioSessionWin32Backend& backend) { backend.handleDeviceStateChanged(id, newState); });
+            [id, newState](AudioSessionWin32Backend& backend) {
+              backend.handleDeviceStateChanged(id, newState);
+              backend.handleDeviceListChanged();
+            });
     return S_OK;
   }
 
-  HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR /* deviceId */) override { return S_OK; }
+  HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR /* deviceId */) override {
+    postToBackend(mGate, [](AudioSessionWin32Backend& backend) { backend.handleDeviceListChanged(); });
+    return S_OK;
+  }
 
   HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR deviceId) override {
     const std::wstring id = deviceId != nullptr ? deviceId : L"";
-    postToBackend(mGate, [id](AudioSessionWin32Backend& backend) { backend.handleDeviceRemoved(id); });
+    postToBackend(mGate, [id](AudioSessionWin32Backend& backend) {
+      backend.handleDeviceRemoved(id);
+      backend.handleDeviceListChanged();
+    });
     return S_OK;
   }
 
@@ -534,13 +544,17 @@ class DeviceEventSink final : public IMMNotificationClient {
     const std::wstring id = deviceId != nullptr ? deviceId : L"";
     postToBackend(mGate, [flow, role, id](AudioSessionWin32Backend& backend) {
       backend.handleDefaultDeviceChanged(flow, role, id);
+      backend.handleDeviceListChanged();
     });
     return S_OK;
   }
 
   HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR deviceId, const PROPERTYKEY /* key */) override {
     const std::wstring id = deviceId != nullptr ? deviceId : L"";
-    postToBackend(mGate, [id](AudioSessionWin32Backend& backend) { backend.handleDevicePropertyChanged(id); });
+    postToBackend(mGate, [id](AudioSessionWin32Backend& backend) {
+      backend.handleDevicePropertyChanged(id);
+      backend.handleDeviceListChanged();
+    });
     return S_OK;
   }
 
@@ -978,6 +992,15 @@ void AudioSessionWin32Backend::handleDevicePropertyChanged(const std::wstring& d
   // The friendly name or the form factor changed; keep the snapshot current without reporting a
   // route change, because the endpoint itself did not change.
   refreshRouteOnWorker();
+}
+
+void AudioSessionWin32Backend::handleDeviceListChanged() {
+  if (!mActive) {
+    return;
+  }
+  AudioSessionBackendEvent event;
+  event.type = AudioSessionBackendEventType::AudioDeviceListChanged;
+  emitEvent(event);
 }
 
 void AudioSessionWin32Backend::handleDuckNotification(const bool ducking) {

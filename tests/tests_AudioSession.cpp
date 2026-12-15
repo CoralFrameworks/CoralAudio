@@ -52,6 +52,14 @@ class Recorder final : public coral::AudioSessionListener {
     mCondition.notify_all();
   }
 
+  void onAudioDeviceListChanged() override {
+    {
+      const std::lock_guard<std::mutex> guard(mLock);
+      mDeviceListChanges++;
+    }
+    mCondition.notify_all();
+  }
+
   void onMediaServicesReset() override {
     {
       const std::lock_guard<std::mutex> guard(mLock);
@@ -84,6 +92,12 @@ class Recorder final : public coral::AudioSessionListener {
   bool waitRouteChange() {
     std::unique_lock<std::mutex> lock(mLock);
     return mCondition.wait_for(lock, std::chrono::seconds(2), [this] { return mLastRouteChange.has_value(); });
+  }
+
+  bool waitDeviceListChange(const int count = 1) {
+    std::unique_lock<std::mutex> lock(mLock);
+    return mCondition.wait_for(lock, std::chrono::seconds(2),
+      [this, count] { return mDeviceListChanges >= count; });
   }
 
   bool waitReset() {
@@ -136,6 +150,7 @@ class Recorder final : public coral::AudioSessionListener {
   bool mEnded = false;
   bool mReset = false;
   bool mShouldResume = false;
+  int mDeviceListChanges = 0;
   int mStateChanges = 0;
 };
 
@@ -148,7 +163,7 @@ void check(const bool condition, const char* message) {
   }
 }
 
-} // namespace
+} // namespace anonymous
 
 int main() {
   using namespace coral;
@@ -197,6 +212,9 @@ int main() {
   check(listener->waitRouteChange(), "a route change reaches the listener");
   check(listener->lastRouteChange() == AudioRouteChangeReason::OldDeviceUnavailable,
           "the route change reason reaches the listener");
+
+  session->simulateAudioDeviceListChanged();
+  check(listener->waitDeviceListChange(), "a device-list change reaches the listener");
 
   session->simulateMediaServicesReset();
   check(listener->waitReset(), "a service reset reaches the listener");

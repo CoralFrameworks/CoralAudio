@@ -147,6 +147,17 @@ class AudioSessionListener {
   virtual void onRouteChanged(AudioRouteChangeReason /* reason */, const AudioRoute& /* previousRoute */,
           const AudioRoute& /* currentRoute */) {}
 
+  /**
+   * The platform's audio endpoint list changed.
+   *
+   * @discussion Windows reports this when an endpoint is added, removed, changes state or changes
+   * its properties, and when the default endpoint changes. Applications should re-run
+   * `enumerateAudioOutputDevices()` and `enumerateAudioInputDevices()` on the control thread; the
+   * callback itself never runs on the audio render thread. Platforms without endpoint notifications
+   * do not call it.
+   */
+  virtual void onAudioDeviceListChanged() {}
+
   /** The platform audio service disconnected this session; the stream must be rebuilt. */
   virtual void onSessionDisconnected() {}
 
@@ -224,6 +235,7 @@ class AudioSession {
   void simulateInterruptionEnded(bool shouldResume = true);
   void simulateRouteChange(AudioRouteChangeReason reason, const AudioRoute& previousRoute = {},
           const AudioRoute& currentRoute = {});
+  void simulateAudioDeviceListChanged();
   void simulateSessionDisconnected();
   void simulateMediaServicesReset();
 

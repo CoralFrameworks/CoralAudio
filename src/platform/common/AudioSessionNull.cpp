@@ -49,7 +49,7 @@ class AudioSessionNullBackend final : public AudioSessionBackend {
   bool mActive = false;
 };
 
-} // namespace
+} // namespace anonymous
 
 std::unique_ptr<AudioSessionBackend> CreateAudioSessionBackend() { return std::make_unique<AudioSessionNullBackend>(); }
 

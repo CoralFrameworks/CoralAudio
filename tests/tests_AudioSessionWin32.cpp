@@ -50,6 +50,7 @@ int main() {
 #else
 
 #include <coral/audio/AudioBuffer.h>
+#include <coral/audio/AudioDevices.h>
 #include <coral/audio/AudioEngine.h>
 #include <coral/audio/AudioFormat.h>
 #include <coral/audio/AudioMixerNode.h>
@@ -319,6 +320,60 @@ class DefaultEndpointGuard {
 // -------------------------------------------------------------------------------------------------
 //  Sections
 // -------------------------------------------------------------------------------------------------
+
+void testDeviceEnumerationAndSelection() {
+  section("WASAPI endpoints enumerate and I/O nodes retain a selected endpoint");
+
+  const auto outputs = enumerateAudioOutputDevices();
+  const auto inputs = enumerateAudioInputDevices();
+  std::printf("       output endpoints=%zu input endpoints=%zu\n", outputs.size(), inputs.size());
+
+  const auto checkList = [](const std::vector<AudioDeviceInfo>& devices, const std::string& kind) {
+    if (devices.empty()) {
+      skip("no active " + kind + " endpoint is available");
+      return;
+    }
+    bool valid = true;
+    bool unique = true;
+    int defaults = 0;
+    for (size_t index = 0; index < devices.size(); ++index) {
+      valid = valid && !devices[index].id.empty() && !devices[index].name.empty();
+      defaults += devices[index].isDefault ? 1 : 0;
+      for (size_t previous = 0; previous < index; ++previous) {
+        if (devices[index].id == devices[previous].id) {
+          unique = false;
+        }
+      }
+    }
+    check(valid, kind + " endpoints have non-empty ids and names");
+    check(unique, kind + " endpoint ids are unique");
+    check(defaults <= 1, kind + " endpoints mark at most one default");
+    if (defaults == 1) {
+      check(devices.front().isDefault, kind + " list puts the default endpoint first");
+    }
+  };
+  checkList(outputs, "output");
+  checkList(inputs, "input");
+
+  auto engine = AudioEngine::Create();
+  if (engine == nullptr) {
+    skip("the AudioEngine could not be created");
+    return;
+  }
+  const auto outputNode = engine->outputNode();
+  const auto inputNode = engine->inputNode();
+  if (outputNode == nullptr || inputNode == nullptr) {
+    skip("the AudioEngine did not create its I/O nodes");
+  } else {
+    const std::string outputId = outputs.empty() ? "coral-test-output" : outputs.front().id;
+    const std::string inputId = inputs.empty() ? "coral-test-input" : inputs.front().id;
+    outputNode->setDeviceId(outputId);
+    inputNode->setDeviceId(inputId);
+    check(outputNode->getDeviceId() == outputId, "the output node retains its selected endpoint id");
+    check(inputNode->getDeviceId() == inputId, "the input node retains its selected endpoint id");
+  }
+  AudioEngine::Destroy(engine);
+}
 
 void testMapping() {
   section("Session-disconnect reasons map to the platform-independent events");
@@ -787,7 +842,7 @@ void testExclusiveModeOverride() {
   session->removeListener(recorder);
 }
 
-} // namespace
+} // namespace anonymous
 
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -799,6 +854,7 @@ int main() {
   }
 
   std::printf("AudioSessionWin32 tests\n");
+  testDeviceEnumerationAndSelection();
   testMapping();
   testLifecycle();
   testCustomDuckingRegistration();

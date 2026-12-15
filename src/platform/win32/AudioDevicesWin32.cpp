@@ -32,6 +32,7 @@
 #include <propsys.h>
 #include <wrl/client.h>
 
+#include <algorithm>
 #include <string>
 
 namespace coral {
@@ -63,9 +64,7 @@ private:
   bool needsUninitialize = false;
 };
 
-} // namespace anonymous
-
-std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
+std::vector<AudioDeviceInfo> enumerateEndpoints(const EDataFlow flow) {
   std::vector<AudioDeviceInfo> devices;
   const ComScope com;
   Microsoft::WRL::ComPtr<IMMDeviceEnumerator> enumerator;
@@ -76,7 +75,7 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
 
   std::wstring defaultId;
   Microsoft::WRL::ComPtr<IMMDevice> defaultDevice;
-  if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, defaultDevice.GetAddressOf()))) {
+  if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(flow, eConsole, defaultDevice.GetAddressOf()))) {
     LPWSTR id = nullptr;
     if (SUCCEEDED(defaultDevice->GetId(&id)) && id != nullptr) {
       defaultId = id;
@@ -85,7 +84,7 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
   }
 
   Microsoft::WRL::ComPtr<IMMDeviceCollection> collection;
-  if (FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, collection.GetAddressOf()))) {
+  if (FAILED(enumerator->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, collection.GetAddressOf()))) {
     return devices;
   }
 
@@ -113,10 +112,27 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
       }
       ::PropVariantClear(&value);
     }
-    if (info.name.empty()) info.name = "Audio output " + std::to_string(index + 1);
+    if (info.name.empty()) {
+      info.name = (flow == eRender ? "Audio output " : "Audio input ") + std::to_string(index + 1);
+    }
     devices.push_back(std::move(info));
   }
+  // The default endpoint first makes a settings list open on the route that is already used.
+  std::stable_sort(devices.begin(), devices.end(),
+    [](const AudioDeviceInfo& left, const AudioDeviceInfo& right) {
+      return left.isDefault && !right.isDefault;
+    });
   return devices;
+}
+
+} // namespace anonymous
+
+std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
+  return enumerateEndpoints(eRender);
+}
+
+std::vector<AudioDeviceInfo> enumerateAudioInputDevices() {
+  return enumerateEndpoints(eCapture);
 }
 
 } // namespace coral

@@ -182,7 +182,7 @@ public:
    */
   AudioStreamBuilder& setSharingMode(SharingMode mode);
 
-  /** Opens the stream on a platform endpoint id from `enumerateAudioOutputDevices()`. */
+  /** Opens the stream on a platform endpoint id from the output or input endpoint list. */
   AudioStreamBuilder& setDeviceId(const std::string& deviceId);
 
   [[nodiscard]] const std::string& getDeviceIdString() const { return mDeviceIdString; }

@@ -22,24 +22,34 @@
 
 namespace coral {
 
-/** One platform output endpoint that a playback stream can be opened on. */
+/** One platform audio endpoint that a playback or capture stream can be opened on. */
 struct AudioDeviceInfo {
   /** Stable platform identifier, used to open the stream on this endpoint. */
   std::string id;
   /** Human-readable endpoint name. */
   std::string name;
-  /** Whether this endpoint is the platform's default render endpoint. */
+  /** Whether this endpoint is the platform's default endpoint for its direction. */
   bool isDefault = false;
 };
 
 /**
  * Lists the active output endpoints.
  *
- * Windows implements this through WASAPI's `IMMDeviceEnumerator`; platforms whose backend does not
- * expose an endpoint list return an empty vector and keep the platform default route. Enumeration
- * is a control-thread operation, not something to call from an audio callback.
+ * An empty id selects the platform default route. Windows implements this through WASAPI's
+ * `IMMDeviceEnumerator`; platforms whose backend does not expose an endpoint list return an empty
+ * vector and keep the platform default route. Enumeration is a control-thread operation, not
+ * something to call from an audio callback.
  */
 [[nodiscard]] std::vector<AudioDeviceInfo> enumerateAudioOutputDevices();
+
+/**
+ * Lists the active capture (input) endpoints.
+ *
+ * The returned ids can be passed to {@link AudioRecorder::setInputDevice} and
+ * {@link AudioInputNode::setDeviceId}. Like the output list, this is a control-thread operation;
+ * an empty vector means the platform has no capture endpoint or does not expose an endpoint list.
+ */
+[[nodiscard]] std::vector<AudioDeviceInfo> enumerateAudioInputDevices();
 
 } // namespace coral
 

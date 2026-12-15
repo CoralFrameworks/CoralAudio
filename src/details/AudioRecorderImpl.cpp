@@ -308,6 +308,7 @@ void AudioRecorderImpl::stopInternal() {
 bool AudioRecorderImpl::initAudioFileAndStream(Error* error) {
   auto builder = AudioStreamBuilder();
   auto result = builder.setDirection(Direction::Capture)
+                       .setDeviceId(mInputDeviceId)
                        .setChannelCount(mAudioFormat.getChannelCount())
                        .setSampleRate(mAudioFormat.getSampleRate())
                        .setFormat(mAudioFormat.getSampleFormat())

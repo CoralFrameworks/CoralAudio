@@ -50,10 +50,10 @@ CFStringRef copyCFStringProperty(const AudioObjectID object, const AudioObjectPr
   return value;
 }
 
-/** The number of output channels the device exposes, or 0 when it has no output stream. */
-uint32_t outputChannelCount(const AudioObjectID device) {
+/** The number of channels the device exposes in @p scope, or 0 when it has no stream there. */
+uint32_t channelCount(const AudioObjectID device, const AudioObjectPropertyScope scope) {
   AudioObjectPropertyAddress address{
-    kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeOutput,
+    kAudioDevicePropertyStreamConfiguration, scope,
     kAudioObjectPropertyElementMain
   };
   UInt32 size = 0;
@@ -72,9 +72,9 @@ uint32_t outputChannelCount(const AudioObjectID device) {
   return channels;
 }
 
-AudioObjectID defaultOutputDevice() {
+AudioObjectID defaultDevice(const AudioObjectPropertySelector selector) {
   AudioObjectPropertyAddress address{
-    kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal,
+    selector, kAudioObjectPropertyScopeGlobal,
     kAudioObjectPropertyElementMain
   };
   AudioObjectID device = kAudioObjectUnknown;
@@ -85,7 +85,7 @@ AudioObjectID defaultOutputDevice() {
   return device;
 }
 
-std::vector<AudioObjectID> outputDevices() {
+std::vector<AudioObjectID> allDevices() {
   AudioObjectPropertyAddress address{
     kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain
   };
@@ -101,14 +101,13 @@ std::vector<AudioObjectID> outputDevices() {
   return devices;
 }
 
-} // namespace
-
-std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
+std::vector<AudioDeviceInfo> enumerateDevices(const AudioObjectPropertyScope scope,
+    const AudioObjectPropertySelector defaultSelector) {
   std::vector<AudioDeviceInfo> devices;
-  const AudioObjectID defaultDevice = defaultOutputDevice();
-  for (const AudioObjectID device : outputDevices()) {
-    if (outputChannelCount(device) == 0) {
-      // An input-only device (a microphone, an aggregate with no output side) is not a render endpoint.
+  const AudioObjectID defaultEndpoint = defaultDevice(defaultSelector);
+  for (const AudioObjectID device : allDevices()) {
+    if (channelCount(device, scope) == 0) {
+      // A device with no stream in this direction is not an endpoint of this list.
       continue;
     }
     CFStringRef nameRef = copyCFStringProperty(device, kAudioObjectPropertyName);
@@ -127,7 +126,7 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
       info.name = info.id;
     }
     if (info.id.empty()) continue;
-    info.isDefault = device == defaultDevice;
+    info.isDefault = device == defaultEndpoint;
     devices.push_back(std::move(info));
   }
   // The default endpoint first makes the settings dropdown open on the route that is already used.
@@ -135,6 +134,16 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
     return left.isDefault && !right.isDefault;
   });
   return devices;
+}
+
+} // namespace anonymous
+
+std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
+  return enumerateDevices(kAudioObjectPropertyScopeOutput, kAudioHardwarePropertyDefaultOutputDevice);
+}
+
+std::vector<AudioDeviceInfo> enumerateAudioInputDevices() {
+  return enumerateDevices(kAudioObjectPropertyScopeInput, kAudioHardwarePropertyDefaultInputDevice);
 }
 
 } // namespace coral

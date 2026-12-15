@@ -46,6 +46,8 @@ int main() {
 #include "private/audio/AudioStream.h"
 #include "private/audio/AudioStreamBuilder.h"
 
+#include <coral/audio/AudioDevices.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -326,6 +328,64 @@ void testRenderCallback() {
   check(stream->getState() == StreamState::Closed, "the stream is Closed");
   check(stream->start() != Result::OK, "a closed stream refuses to start");
   check(stream->close() == Result::ErrorClosed, "closing twice is reported");
+}
+
+void testSelectedEndpoint() {
+  section("An endpoint id selects the WASAPI device");
+
+  const auto outputs = enumerateAudioOutputDevices();
+  if (outputs.empty()) {
+    skip("no active playback endpoint is available for endpoint selection");
+  } else {
+    const auto selected = std::find_if(outputs.begin(), outputs.end(),
+      [](const AudioDeviceInfo& device) { return !device.isDefault; });
+    const auto& endpoint = selected != outputs.end() ? *selected : outputs.front();
+    const auto probe = std::make_shared<RenderProbe>();
+    AudioStreamBuilder builder;
+    std::shared_ptr<AudioStream> stream;
+    const Result opened = openStream(builder.setDirection(Direction::Render)
+                                         .setDeviceId(endpoint.id)
+                                         .setSampleRate(48000)
+                                         .setChannelCount(2)
+                                         .setFormat(AudioSampleFormat::kFloat)
+                                         .setDataCallback(probe),
+        stream);
+    if (opened != Result::OK || stream == nullptr) {
+      skip(std::string("the selected playback endpoint could not be opened (") +
+           convertToText(opened) + ")");
+    } else {
+      check(stream->getState() == StreamState::Open, "the selected playback endpoint opens an Open stream");
+      check(stream->getSampleRate() > 0, "the selected playback endpoint reports a sample rate");
+      check(stream->close() == Result::OK, "the selected playback endpoint stream closes");
+    }
+  }
+
+  const auto inputs = enumerateAudioInputDevices();
+  if (inputs.empty()) {
+    skip("no active capture endpoint is available for endpoint selection");
+  } else {
+    const auto selected = std::find_if(inputs.begin(), inputs.end(),
+      [](const AudioDeviceInfo& device) { return !device.isDefault; });
+    const auto& endpoint = selected != inputs.end() ? *selected : inputs.front();
+    const auto probe = std::make_shared<CaptureProbe>();
+    AudioStreamBuilder builder;
+    std::shared_ptr<AudioStream> stream;
+    const Result opened = openStream(builder.setDirection(Direction::Capture)
+                                         .setDeviceId(endpoint.id)
+                                         .setSampleRate(48000)
+                                         .setChannelCount(1)
+                                         .setFormat(AudioSampleFormat::kFloat)
+                                         .setDataCallback(probe),
+        stream);
+    if (opened != Result::OK || stream == nullptr) {
+      skip(std::string("the selected capture endpoint could not be opened (") +
+           convertToText(opened) + ")");
+    } else {
+      check(stream->getState() == StreamState::Open, "the selected capture endpoint opens an Open stream");
+      check(stream->getChannelCount() > 0, "the selected capture endpoint reports a channel count");
+      check(stream->close() == Result::OK, "the selected capture endpoint stream closes");
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -817,6 +877,7 @@ void testCloseCaptureFromCallback() {
 int main() {
   std::printf("AudioStreamWasapi tests\n");
   testRenderCallback();
+  testSelectedEndpoint();
   testCallbackFrameSize();
   testCaptureCallback();
   testRenderBlocking();

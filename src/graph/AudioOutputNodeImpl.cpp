@@ -168,6 +168,7 @@ void AudioOutputNodeImpl::prepareBeforeRendering() {
 
   auto builder = AudioStreamBuilder();
   const auto result = builder.setDirection(Direction::Render)
+                              .setDeviceId(mDeviceId)
                               .setChannelCount(mAudioFormat->getChannelCount())
                               .setSampleRate(static_cast<uint64_t>(mAudioFormat->getSampleRate()))
                               .setFormat(sampleFormat)

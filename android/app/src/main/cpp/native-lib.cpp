@@ -213,7 +213,7 @@ class DemoCoordinatorListener final : public AudioPlaybackCoordinator::Listener 
 std::shared_ptr<DemoSessionListener> gListener;
 std::shared_ptr<DemoCoordinatorListener> gCoordinatorListener;
 
-} // namespace
+} // namespace anonymous
 
 extern "C" JNIEXPORT void JNICALL Java_com_coral_audio_demo_MainActivity_nativeInit(JNIEnv* env, jobject activity,
         jobject context) {

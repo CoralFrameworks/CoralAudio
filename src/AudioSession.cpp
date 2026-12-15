@@ -228,6 +228,12 @@ class AudioSession::Impl : public std::enable_shared_from_this<AudioSession::Imp
     enqueueEvent(std::move(event));
   }
 
+  void simulateAudioDeviceListChanged() {
+    AudioSessionBackendEvent event;
+    event.type = AudioSessionBackendEventType::AudioDeviceListChanged;
+    enqueueEvent(std::move(event));
+  }
+
   void simulateSessionDisconnected() {
     AudioSessionBackendEvent event;
     event.type = AudioSessionBackendEventType::SessionDisconnected;
@@ -279,6 +285,10 @@ class AudioSession::Impl : public std::enable_shared_from_this<AudioSession::Imp
       }
         notify([reason = event.routeChangeReason, previous = event.previousRoute, current = event.currentRoute](
                        AudioSessionListener& listener) { listener.onRouteChanged(reason, previous, current); });
+        break;
+
+      case AudioSessionBackendEventType::AudioDeviceListChanged:
+        notify([](AudioSessionListener& listener) { listener.onAudioDeviceListChanged(); });
         break;
 
       case AudioSessionBackendEventType::SessionDisconnected:
@@ -367,6 +377,10 @@ void AudioSession::simulateInterruptionEnded(const bool shouldResume) {
 void AudioSession::simulateRouteChange(const AudioRouteChangeReason reason, const AudioRoute& previousRoute,
         const AudioRoute& currentRoute) {
   mImpl->simulateRouteChange(reason, previousRoute, currentRoute);
+}
+
+void AudioSession::simulateAudioDeviceListChanged() {
+  mImpl->simulateAudioDeviceListChanged();
 }
 
 void AudioSession::simulateSessionDisconnected() { mImpl->simulateSessionDisconnected(); }

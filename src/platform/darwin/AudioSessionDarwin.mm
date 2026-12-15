@@ -71,7 +71,7 @@ AudioRouteChangeReason mapRouteChangeReason(AVAudioSessionRouteChangeReason reas
   }
 }
 
-} // namespace
+} // namespace anonymous
 
 class AudioSessionDarwinBackend final : public AudioSessionBackend {
   public:

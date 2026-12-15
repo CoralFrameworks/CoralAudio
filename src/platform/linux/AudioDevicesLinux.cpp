@@ -23,7 +23,9 @@
 
 namespace coral {
 
-std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
+namespace {
+
+std::vector<AudioDeviceInfo> enumerateDevices(const bool input) {
   std::vector<AudioDeviceInfo> devices;
   void** hints = nullptr;
   if (snd_device_name_hint(-1, "pcm", &hints) < 0) return devices;
@@ -39,7 +41,10 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
       continue;
     }
     const std::string id = name;
-    if (direction != nullptr && std::string(direction) == "Input") {
+    const std::string directionValue = direction != nullptr ? direction : "";
+    const bool isInput = directionValue == "Input";
+    const bool isOutput = directionValue == "Output";
+    if ((input && isOutput) || (!input && isInput)) {
       std::free(name);
       std::free(description);
       std::free(direction);
@@ -57,6 +62,16 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
   }
   snd_device_name_free_hint(hints);
   return devices;
+}
+
+} // namespace anonymous
+
+std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
+  return enumerateDevices(false);
+}
+
+std::vector<AudioDeviceInfo> enumerateAudioInputDevices() {
+  return enumerateDevices(true);
 }
 
 } // namespace coral

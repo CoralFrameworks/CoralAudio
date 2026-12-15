@@ -112,7 +112,7 @@ int usageToJava(const AudioUsage usage) {
   }
 }
 
-} // namespace
+} // namespace anonymous
 
 void SetAndroidAudioSessionContext(JNIEnv* env, jobject context) {
   if (env == nullptr || context == nullptr) {
@@ -365,7 +365,7 @@ AudioSessionAndroidBackend* findBackend(const jlong handle) {
   return it != gRegistry.end() ? it->second : nullptr;
 }
 
-} // namespace
+} // namespace anonymous
 
 extern "C" JNIEXPORT void JNICALL Java_com_coral_audio_demo_AudioSessionBridge_nativeOnFocusChange(JNIEnv* /* env */,
         jclass /* clazz */, jlong handle, jint focusChange) {

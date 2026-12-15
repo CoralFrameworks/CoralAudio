@@ -66,6 +66,18 @@ public:
   void setDelegate(std::unique_ptr<Delegate> delegate);
 
   /**
+   * Selects the capture endpoint to record from.
+   *
+   * @param deviceId An id from `enumerateAudioInputDevices()`; an empty string selects the platform
+   *                 default. The selection applies when `prepareToRecord()` / `prepareAsync()` opens
+   *                 the stream, so set it before preparing.
+   */
+  void setInputDevice(const std::string& deviceId);
+
+  /** The capture endpoint selected for the next prepare; empty means platform default. */
+  [[nodiscard]] std::string getInputDevice() const;
+
+  /**
    * Creates the file and gets ready to record. Happens automatically on record.
    */
   bool prepareToRecord();
@@ -190,6 +202,7 @@ protected:
   std::atomic<Status> mStatus;
 
   std::string mUrl;
+  std::string mInputDeviceId;
   MediaFileType mFileType;
   AudioFormat mAudioFormat;
 

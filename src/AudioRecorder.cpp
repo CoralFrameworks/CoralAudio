@@ -47,6 +47,14 @@ void AudioRecorder::setDelegate(std::unique_ptr<Delegate> delegate) {
   mDelegate = std::move(delegate);
 }
 
+void AudioRecorder::setInputDevice(const std::string& deviceId) {
+  mInputDeviceId = deviceId;
+}
+
+std::string AudioRecorder::getInputDevice() const {
+  return mInputDeviceId;
+}
+
 bool AudioRecorder::prepareToRecord() {
   if (mUrl.empty()) {
     return false;

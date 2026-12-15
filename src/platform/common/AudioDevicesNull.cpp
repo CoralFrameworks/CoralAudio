@@ -26,4 +26,8 @@ std::vector<AudioDeviceInfo> enumerateAudioOutputDevices() {
   return {};
 }
 
+std::vector<AudioDeviceInfo> enumerateAudioInputDevices() {
+  return {};
+}
+
 } // namespace coral

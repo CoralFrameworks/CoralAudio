@@ -28,6 +28,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace coral {
@@ -83,6 +84,9 @@ public:
 
   void setManualRenderingInputPCMFormat(std::optional<AudioFormat> format, InputBlock block);
 
+  void setDeviceId(const std::string& deviceId) { mDeviceId = deviceId; }
+  [[nodiscard]] const std::string& getDeviceId() const { return mDeviceId; }
+
   DataCallbackResult
   onAudioReady(AudioStream* stream, void* audioData, AudioFrameCount numFrames) override;
 
@@ -133,6 +137,8 @@ private:
   InputBlock mInputBlock;
   //!< The input stream to record audio from platform system
   std::shared_ptr<AudioStream> mAudioStream;
+  //!< The platform capture endpoint id; empty selects the platform default.
+  std::string mDeviceId;
   //!< The format of the audio captured by the stream: the hardware format when
   //!< rendering to a device, the manual rendering format otherwise.
   std::optional<AudioFormat> mAudioFormat;

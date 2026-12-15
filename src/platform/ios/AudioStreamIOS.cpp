@@ -47,7 +47,7 @@ AudioStreamBasicDescription interleavedFloatDescription(const double sampleRate,
   return description;
 }
 
-} // namespace
+} // namespace anonymous
 
 /**
  * The one RemoteIO unit of the process.

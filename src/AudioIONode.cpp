@@ -37,6 +37,14 @@ void AudioInputNode::setManualRenderingInputPCMFormat(std::optional<AudioFormat>
   impl->asInputImpl()->setManualRenderingInputPCMFormat(std::move(format), std::move(block));
 }
 
+void AudioInputNode::setDeviceId(const std::string& deviceId) {
+  impl->asInputImpl()->setDeviceId(deviceId);
+}
+
+const std::string& AudioInputNode::getDeviceId() const {
+  return impl->asInputImpl()->getDeviceId();
+}
+
 std::shared_ptr<AudioMixingDestination>
 AudioInputNode::destinationForMixer(const std::shared_ptr<AudioNode>& mixer, const AudioNodeBus bus) {
   return AudioMixingUtils::destinationForMixer(engine(), shared_from_this(), mixer, bus);
@@ -53,6 +61,14 @@ AudioOutputNode::AudioOutputNode()
 
 AudioOutputNodeImpl* AudioOutputNode::getImpl() const {
   return impl->asOutputImpl();
+}
+
+void AudioOutputNode::setDeviceId(const std::string& deviceId) {
+  impl->asOutputImpl()->setDeviceId(deviceId);
+}
+
+const std::string& AudioOutputNode::getDeviceId() const {
+  return impl->asOutputImpl()->getDeviceId();
 }
 
 int64_t AudioOutputNode::getPresentationLatency() const {
