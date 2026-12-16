@@ -69,7 +69,8 @@ public:
    * @param channels     the channel count
    * @param interleaved  true if interleaved
    *
-   * @return If the format specifies more than 2 channels, this method fails (returns std::nullopt).
+   * @return More than 2 channels are accepted for the standard 5.1 (6) and 7.1 (8) layouts;
+   *         other channel counts fail and return std::nullopt.
    */
   static std::optional<AudioFormat>
   InitWithCommonFormat(AudioSampleFormat sampleFormat,

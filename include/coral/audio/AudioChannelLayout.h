@@ -96,6 +96,8 @@ enum class ChannelLayoutTag : uint32_t {
 
   kMono                     = (100U<<16) | 1,   // a standard mono stream
   kStereo                   = (101U<<16) | 2,   // a standard stereo stream (L R) - implied playback
+  k5Point1                  = (102U<<16) | 6,   // L R C LFE Ls Rs
+  k7Point1                  = (103U<<16) | 8,   // L R C LFE Ls Rs Lrs Rrs
   // clang-format on
 };
 
@@ -138,6 +140,15 @@ inline bool operator==(const ChannelDescription& lhs, const ChannelDescription& 
  */
 class AudioChannelLayout {
 public:
+  /** Creates a layout from a predefined tag and its channel count. */
+  [[nodiscard]] static AudioChannelLayout createWithChannelLayoutTag(
+    const ChannelLayoutTag tag, const AudioChannelCount channelCount) {
+    AudioChannelLayout layout;
+    layout.mChannelCount = channelCount;
+    layout.mChannelLayoutTag = tag;
+    return layout;
+  }
+
   /**
    * Returns the number of channels of audio data.
    */

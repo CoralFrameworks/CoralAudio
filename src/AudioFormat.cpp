@@ -70,7 +70,14 @@ AudioFormat::InitWithCommonFormat(const AudioSampleFormat sampleFormat,
   const Float64 sampleRate,
   const AudioChannelCount channels,
   const bool interleaved) {
-  if (channels > 2) {
+  std::optional<AudioChannelLayout> layout;
+  if (channels == 6) {
+    layout = AudioChannelLayout::createWithChannelLayoutTag(
+      ChannelLayoutTag::k5Point1, channels);
+  } else if (channels == 8) {
+    layout = AudioChannelLayout::createWithChannelLayoutTag(
+      ChannelLayoutTag::k7Point1, channels);
+  } else if (channels > 2) {
     return std::nullopt;
   }
 
@@ -78,6 +85,7 @@ AudioFormat::InitWithCommonFormat(const AudioSampleFormat sampleFormat,
 
   auto audioFormat = AudioFormat();
   audioFormat.mSampleFormat = sampleFormat;
+  audioFormat.mLayout = std::move(layout);
   audioFormat.mDescription = {
     .mSampleRate = sampleRate,
     .mFormatType = AudioFormatType::kAudioFormatTypeLinearPCM,
