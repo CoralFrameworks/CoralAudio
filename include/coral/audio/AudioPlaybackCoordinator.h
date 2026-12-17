@@ -71,7 +71,7 @@ class AudioPlaybackCoordinator final : public std::enable_shared_from_this<Audio
      * `AudioRouteChangeReason::DefaultDeviceChanged`.
      *
      * Only platforms that do not migrate existing streams by themselves report that reason
-     * (Windows); the setting is inert on iOS and Android.
+     * (Windows and Linux); the setting is inert on iOS and Android.
      */
     bool reopenOnDefaultDeviceChange = true;
     /** Deactivate the AudioSession when the application calls stop(). */

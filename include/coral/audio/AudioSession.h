@@ -63,7 +63,9 @@ enum class AudioRouteChangeReason : uint8_t {
   /**
    * The system default output endpoint changed and the platform did not move the existing
    * streams to it. Windows reports this: the application has to reopen its stream on the new
-   * default endpoint. iOS and Android route the existing streams themselves and never report it.
+   * default endpoint. Linux reports it when the ALSA default PCM changes while the previous one is
+   * still present; an ALSA stream is not moved to the new default either. iOS and Android route the
+   * existing streams themselves and never report it.
    */
   DefaultDeviceChanged = 5,
 };
@@ -90,7 +92,7 @@ struct AudioSessionConfiguration {
   /**
    * Mix with other applications instead of interrupting them. On iOS this is the
    * AVAudioSessionCategoryOptionMixWithOthers option; Android does not have an equivalent and
-   * ignores it.
+   * ignores it. Desktop Linux has no focus model and ignores it as well.
    */
   bool mixWithOthers = false;
   /**

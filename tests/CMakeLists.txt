@@ -60,6 +60,11 @@ if (LINUX)
   add_executable(tests_AudioStreamAlsa tests_AudioStreamAlsa.cpp)
   target_link_libraries(tests_AudioStreamAlsa PRIVATE coral-audio)
   add_test(NAME tests_AudioStreamAlsa COMMAND tests_AudioStreamAlsa)
+
+  # The ALSA route backend. The test runs against the host's PCM hints without opening a device.
+  add_executable(tests_AudioSessionLinux tests_AudioSessionLinux.cpp)
+  target_link_libraries(tests_AudioSessionLinux PRIVATE coral-audio)
+  add_test(NAME tests_AudioSessionLinux COMMAND tests_AudioSessionLinux)
 endif ()
 
 # The Core Audio stream is the macOS implementation. A Mac without an output or an input

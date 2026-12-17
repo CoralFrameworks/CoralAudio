@@ -256,8 +256,9 @@ The target `audio-session` builds independently of the graph and is linked into 
 backend is `src/platform/darwin/AudioSessionDarwin.mm` (AVAudioSession); the Android backend is
 `src/platform/android/AudioSessionAndroid.cpp` plus the Java bridge in the Android demo; the
 Windows backend is `src/platform/win32/AudioSessionWin32.cpp` (WASAPI session and endpoint
-notifications). macOS and Linux use the no-op backend in
-`src/platform/common/AudioSessionNull.cpp`: neither has a process-level focus API.
+notifications); the Linux backend is `src/platform/linux/AudioSessionLinux.cpp` (ALSA PCM route
+and endpoint notifications). macOS uses the no-op backend in
+`src/platform/common/AudioSessionNull.cpp`: it has no process-level focus API.
 
 ### Windows
 
@@ -313,6 +314,30 @@ coordinator move to `Ducking` and back to `Playing`. Bluetooth endpoints expose 
 hands-free device separately, so the notification may be tied to the communication endpoint rather
 than the media one; a wired endpoint is the more direct check.
 
+### Linux
+
+Desktop Linux has no process-wide audio-focus service, so the ALSA backend provides the route half
+of the session contract rather than inventing an interruption:
+
+- The configured usage selects the direction: `AudioUsage::Recording` reports the input route, the
+  other usages report the output route. The ALSA `default` PCM is preferred, then `sysdefault`, then
+  the first PCM of that direction. `AudioSession::currentRoute()` carries the ALSA hint description
+  and headphone/headset and Bluetooth heuristics over the hint text, because ALSA exposes no
+  form-factor property.
+- While the session is active a watcher thread monitors `/dev/snd` with inotify and re-enumerates
+  the PCM hints periodically (which also catches a changed PipeWire/PulseAudio `default` PCM or
+  ALSA configuration). A changed endpoint list is reported as `onAudioDeviceListChanged()`; a
+  changed selected route is reported as `onRouteChanged()` with `NewDeviceAvailable`,
+  `OldDeviceUnavailable` (the selected PCM disappeared) or `DefaultDeviceChanged` (the default PCM
+  changed while the old one is still present). The coordinator's `reopenOnDefaultDeviceChange` and
+  `pauseOnRouteLoss` settings therefore work on Linux as well.
+- No focus request exists, so the platform does not originate interruption events. Applications can
+  still use the manual `simulate*` hooks. A machine without any ALSA PCM activates with an empty
+  route rather than failing.
+
+The Linux suite is `tests/tests_AudioSessionLinux.cpp`; it needs no sound device and checks the
+lifecycle, route selection and repeated activation.
+
 ### Engine lifecycle
 
 `AudioEngine` exposes an explicit `State` (`Stopped`, `Prepared`, `Started`, `Paused`,
@@ -336,7 +361,7 @@ that most applications would otherwise repeat:
 - transient-can-duck: lower the mixer volume and keep the graph running;
 - permanent interruption: pause and never auto-resume;
 - output route lost: pause and leave resuming to the application;
-- default device changed: reopen the engine on the new default endpoint (Windows);
+- default device changed: reopen the engine on the new default endpoint (Windows and Linux);
 - session disconnect/media-services reset: fail, notify the application, and leave rebuilding to
   it.
 

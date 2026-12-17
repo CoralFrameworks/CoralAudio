@@ -252,6 +252,11 @@ elseif (WIN32)
   list(APPEND CORAL_AUDIO_SESSION_SRCS
       src/platform/win32/AudioSessionWin32.cpp
       src/platform/win32/AudioSessionWin32Events.h)
+elseif (LINUX)
+  # The ALSA PCM hint list is the only process-level route information desktop Linux exposes; the
+  # backend watches the devices and reports route and endpoint-list changes.
+  find_package(ALSA REQUIRED)
+  list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/linux/AudioSessionLinux.cpp)
 else ()
   list(APPEND CORAL_AUDIO_SESSION_SRCS src/platform/common/AudioSessionNull.cpp)
 endif ()
@@ -284,6 +289,16 @@ if (WIN32)
   # The WASAPI session backend creates COM objects (MMDeviceEnumerator, IAudioSessionManager2) and
   # converts the endpoint property variants.
   target_link_libraries(${CORAL_AUDIO_SESSION_TARGET} PRIVATE ole32)
+endif ()
+
+if (LINUX)
+  # The route backend enumerates and watches the ALSA PCM devices.
+  if (TARGET ALSA::ALSA)
+    target_link_libraries(${CORAL_AUDIO_SESSION_TARGET} PRIVATE ALSA::ALSA)
+  else ()
+    target_include_directories(${CORAL_AUDIO_SESSION_TARGET} PRIVATE ${ALSA_INCLUDE_DIRS})
+    target_link_libraries(${CORAL_AUDIO_SESSION_TARGET} PRIVATE ${ALSA_LIBRARIES})
+  endif ()
 endif ()
 
 # The public headers are included as <coral/audio/...>, so `coral/` is what goes under include/.
