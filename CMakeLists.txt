@@ -584,9 +584,9 @@ if (WIN32)
   )
 endif ()
 
-if (APPLE)
+if (APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
   # CoreAudio exposes the same endpoint list as WASAPI/ALSA; the stream builder selects a device by
-  # its UID or name.
+  # its UID or name. AudioDevicesDarwin uses the macOS AudioObject API, which is absent from iOS.
   list(APPEND SRCS src/platform/darwin/AudioDevicesDarwin.cpp)
 elseif (NOT WIN32 AND NOT LINUX)
   # A platform without a native endpoint enumerator keeps the default route.
